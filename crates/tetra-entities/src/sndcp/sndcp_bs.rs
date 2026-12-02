@@ -232,18 +232,19 @@ impl Sndcp {
             uptime_secs: reg.uptime_secs(),
             last_activity,
             health: health.to_string(),
+            station_ip: crate::sys_telemetry::primary_ip().unwrap_or_default(),
             web_link: false,
         }
     }
 
-    /// Format one radio-directory row as a compact status line for the WAP page, e.g.
-    /// `1001 -85dBFS 0d0h0m3s` (idle time), or `1002 -- 0d0h1m0s` when no signal reading is held.
+    /// Format one radio-directory row for the WAP home card, e.g. `1001 -85 3s`,
+    /// or `1002 -- 1m` when no signal reading is held.
     fn format_radio_line(r: &crate::radio_directory::RadioLine) -> String {
         let rssi = match r.rssi_dbfs {
-            Some(v) => format!("{}dBFS", v.round() as i32),
+            Some(v) => format!("{}", v.round() as i32),
             None => "--".to_string(),
         };
-        format!("{} {} {}", r.issi, rssi, wap_status::compact_tiny_uptime(r.idle_secs))
+        format!("{} {} {}", r.issi, rssi, wap_status::compact_age(r.idle_secs))
     }
 
     /// Handle an uplink SN-UNITDATA (type 4) or SN-DATA (type 1/5) carrying an IPv4/UDP N-PDU: parse
@@ -735,9 +736,9 @@ mod tests {
     #[test]
     fn radio_line_preserves_the_measurement_unit() {
         let row = crate::radio_directory::RadioLine { issi: 1001, rssi_dbfs: Some(-23.4), idle_secs: 3, group_count: 1 };
-        assert_eq!(Sndcp::format_radio_line(&row), "1001 -23dBFS 0d0h0m3s");
-        let unknown = crate::radio_directory::RadioLine { issi: 1002, rssi_dbfs: None, idle_secs: 3, group_count: 0 };
-        assert_eq!(Sndcp::format_radio_line(&unknown), "1002 -- 0d0h0m3s");
+        assert_eq!(Sndcp::format_radio_line(&row), "1001 -23 3s");
+        let unknown = crate::radio_directory::RadioLine { issi: 1002, rssi_dbfs: None, idle_secs: 90, group_count: 0 };
+        assert_eq!(Sndcp::format_radio_line(&unknown), "1002 -- 1m");
     }
 
     fn test_endpoint() -> wap_ip::WapEndpoint {

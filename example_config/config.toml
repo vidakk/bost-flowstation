@@ -1053,11 +1053,18 @@ voice_service = true
 ###############################################################################
 
 # OPTIONAL: Asterisk SIP/RTP bridge — parallel to Brew, not a replacement.
-# Only destinations listed in service_numbers are routed to Asterisk; everything else
-# stays on the normal local/Brew path.
+# Private calls address an ISSI and stay on the radio path. Phone and PABX calls
+# carry the dialed digits and are sent here when enabled.
 #
-# Example: a TETRA dial string 91600 with outbound_prefix="91" and strip=true becomes
-# SIP user 600, but only because "600" is listed below.
+# Gateway 16777184 (E.164) and 16777185 (ISDN) are dialed as P plus the digits.
+# Gateway 16777186 (PABX) is dialed as the digits themselves.
+# outbound_prefix / strip_outbound_prefix apply to those digits first.
+# service_numbers empty: every such number is sent.
+# service_numbers set: only the listed numbers are sent; the rest stay on Brew.
+#
+# Example: digits 91600 with outbound_prefix="91" and strip=true become SIP user
+# 600 when 600 is listed, or whenever the list is empty. A PABX call to 620 is
+# SIP user 620. An E.164 call to 620 is SIP user P620.
 #
 # NOTE: Asterisk support is FEATURE-GATED on FlowStation. The default build does NOT
 # include it. To use this section the device binary must be built with

@@ -4,9 +4,11 @@ FlowStation can serve **WAP** to a packet-data-capable TETRA radio (e.g. a
 Motorola MXP600 with the Openwave browser). Once configured, a radio can:
 
 - activate a **PDP context** (packet-data session), authenticated with CHAP,
-- be granted a dedicated **PDCH** (packet data channel), and
+- be granted a dedicated **PDCH** (packet data channel),
 - **browse a live base-station status page** over WAP — registered radios,
-  uptime, SDS activity and station health.
+  uptime, SDS activity and station health, and
+- with `[cell_info.wap_proxy]` enabled, open `http` and `https` pages, which the
+  station fetches and converts into small WML decks.
 
 Under the hood this is the TETRA SNDCP service (ETSI EN 300 392-2 clause 28)
 plus an IPv4/UDP stack and a WTP/WSP/WAE gateway on the base station.
@@ -63,6 +65,47 @@ max_request_payload_bytes = 1024        # cap on an inbound request, in bytes (1
 `[cell_info.wap_ip]` is a sub-table of `[cell_info]`, so it must appear **after**
 the plain `[cell_info]` keys and before the next top-level `[section]`.
 
+## Web proxy
+
+The proxy is a second section, `[cell_info.wap_proxy]`. It does nothing unless
+`[cell_info.wap_ip]` is enabled. A WSP GET for a host other than the gateway is
+fetched, converted to WML, and returned. A page that does not fit in one reply
+is split into decks; the radio walks them with the links on the page, and those
+later decks are served from memory.
+
+```toml
+[cell_info.wap_proxy]
+enabled            = true
+mode               = "allowlist"             # "allowlist" (default) or "open"
+allowlist          = ["lite.duckduckgo.com"] # hosts and their subdomains
+issis              = [1001, 1002]            # empty = every radio; required when mode = "open"
+timeout_secs       = 8                       # 1–30
+max_fetch_bytes    = 200000                  # 4096–2000000
+fetches_per_minute = 10                      # per radio; paging a fetched page is free
+cache_secs         = 300                     # 30–3600
+page_bytes         = 480                     # one WML deck, 120–520
+```
+
+| Key | Default | Notes |
+|---|---|---|
+| `enabled` | `false` | Master switch for fetching. |
+| `mode` | `allowlist` | `allowlist` fetches only `allowlist` hosts. `open` fetches any public host and requires a non-empty `issis` list. |
+| `allowlist` | empty | Required in `allowlist` mode. A listed host includes its subdomains. |
+| `issis` | empty | Radios that may fetch. Empty allows every radio, except in `open` mode, where the list is required. |
+| `timeout_secs` | `8` | Clamped to 1–30. |
+| `max_fetch_bytes` | `200000` | Clamped to 4096–2000000. A longer body is cut. |
+| `fetches_per_minute` | `10` | Per radio, clamped to 1–120. |
+| `cache_secs` | `300` | How long a fetched page can be paged. Clamped to 30–3600. |
+| `page_bytes` | `480` | Size of one deck sent to the radio. Clamped to 120–520. |
+
+Only `http` and `https` are fetched, on port 80 or 443. Another port is
+accepted when the host is on the allowlist. Private, loopback and link-local
+addresses are refused, including after a redirect, unless that host is on the
+allowlist. Scripts, styles and images are dropped. Forms are sent as GET. When
+the proxy is on, the status page has a Web link.
+
+The request and the page travel in the clear on the air.
+
 ## Radio-side setup
 
 Point the radio's WAP/Openwave browser homepage at the gateway, e.g.:
@@ -71,16 +114,20 @@ Point the radio's WAP/Openwave browser homepage at the gateway, e.g.:
 http://10.0.0.1:9200/
 ```
 
-Use the same `address` and `port` you set above. The status page is served at
-`/` (and `/status.wml`); the browser follows the links from there.
+Use the same `address` and `port` you set above. The homepage is one WML card.
+It shows how many radios are registered, the station uptime, the station's LAN
+address, and one line per radio: ISSI, signal in dBFS, and how long it has
+been idle (`45s`, `4m`, `2h`, `3d`). A health line appears only when the
+station is not OK. When the proxy is on, the card has a Web link. Radios that
+do not fit continue on the next card; the radio follows Prev and Next.
 
 ## Verifying it works
 
 1. Restart the service and confirm it boots (no config error on the dashboard).
 2. On the dashboard, `sndcp_service` shows as advertised in the cell's SYSINFO.
-3. From the radio, open the browser homepage — you should get the FlowStation
-   status page. The figures (registered radios, uptime, SDS count, health)
-   update from live station state.
+3. From the radio, open the browser homepage. The card lists the registered
+   radios, the uptime and the station address, and it updates from live
+   station state.
 
 ## Troubleshooting
 
@@ -108,9 +155,12 @@ the slot carries a call. The radio retries by itself once the slot is free.
 
 ## How it uses the air interface
 
-- A radio asks for packet data on the control channel and is moved to the packet
-  data channel on **timeslot 4**. The other traffic slots stay free for voice,
+- A radio asks for packet data on the control channel. The grant names the NSAPI
+  the radio requested and accepts it, and the radio moves to the packet data
+  channel on **timeslot 4**. The other traffic slots stay free for voice,
   which is allocated from timeslot 2 upwards.
+- The station accepts the radio's acknowledged advanced link. A request that
+  arrives as SN-DATA on that link is answered with SN-DATA on the same link.
 - While it is there, calls and text messages addressed to that radio are sent
   to it on the packet data channel, so it does not miss them. Group calls are
   announced on the main control channel only; the radio picks them up when it

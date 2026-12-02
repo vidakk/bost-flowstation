@@ -80,9 +80,9 @@ You can switch presets later under **System → Panel access → Dashboard ports
 
 ## Packet data (WAP / SNDCP)
 
-To let a WAP-capable radio browse a live status page over packet data, see
-[wap-setup.md](wap-setup.md). It is off unless you add the `[cell_info.wap_ip]`
-section to `config.toml`.
+To let a WAP-capable radio browse the live status page, and with
+`[cell_info.wap_proxy]` the web, see [wap-setup.md](wap-setup.md). Packet data
+is off unless you add the `[cell_info.wap_ip]` section to `config.toml`.
 
 ## Degraded boot (no SDR)
 

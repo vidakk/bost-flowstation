@@ -45,6 +45,32 @@ Based on FlowStation by **Razvan Zeces / YO6RZV** (itself built on [tetra-bluest
 
 ---
 
+## On the `station` branch
+
+### Phone and PABX calls through Asterisk
+
+A private call addresses an ISSI and stays with the radios. A phone or PABX call carries the dialed digits, and with `[asterisk] enabled = true` those digits are sent to Asterisk.
+
+| Gateway ISSI | Call | SIP user |
+|---|---|---|
+| `16777184` | E.164 phone | `P` plus the digits |
+| `16777185` | ISDN | `P` plus the digits |
+| `16777186` | PABX | the digits as dialed |
+
+`outbound_prefix` and `strip_outbound_prefix` apply to those digits before the `P` is added. With `service_numbers` empty, every such number is sent. With the list set, only the listed numbers are sent and any other number stays on the Brew path.
+
+A call that comes in from Asterisk with a short numeric caller is shown on the radio as that SSI alone.
+
+The bridge is still a separate build: `cargo build --release --features asterisk`, with the ACELP library installed. The keys are in `example_config/config.toml`.
+
+### Packet data and the WAP proxy
+
+`[cell_info.wap_ip]` serves the live status page as one WML card: radios registered, uptime, the station's LAN address, and a line per radio with its signal and idle time. Further radios continue on the next card. On this branch the station also accepts the radio's acknowledged advanced link and returns the page as SN-DATA on that link, and the grant that moves the radio onto the packet-data channel carries the NSAPI the radio requested. That is the exchange an MXP600 completes.
+
+`[cell_info.wap_proxy]` fetches `http` and `https` pages for the radios and hosts named there, converts each page into small WML decks, and serves the further decks of the same page from memory. Private, loopback and link-local addresses are refused unless that host is on the allowlist. Setup is in [WAP packet data](Docs/wap-setup.md).
+
+---
+
 For current RF registration and silent-radio reachability checks, see [Radio presence](Docs/radio-presence.md).
 
 ## Installation
@@ -537,7 +563,7 @@ cargo build --release -p bluestation-bs
 - **This fork:** [github.com/Aitorrio/bost-flowstation](https://github.com/Aitorrio/bost-flowstation) (branch `main`)
 - **Community:** [Telegram](https://t.me/+CKsriSWVp_oxNTg0)
 
-For Asterisk, DAPNET, Snom, GeoAlarm and deep protocol notes, use the upstream docs — this fork inherits those features but documents the **Pi + dashboard** path here.
+DAPNET, Snom, GeoAlarm and the rest of the Asterisk setup are in the upstream docs. Phone and PABX routing on this branch is in [On the `station` branch](#on-the-station-branch). The Pi and dashboard path is documented here.
 
 ---
 
