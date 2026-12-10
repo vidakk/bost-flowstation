@@ -5,6 +5,8 @@
 //!   * `vcgencmd pmic_read_adc` — Raspberry Pi 4/5 firmware command, the ONLY
 //!     source for PMIC rail voltages and currents on a Pi. We exec it because
 //!     the rails aren't exposed through sysfs.
+//!   * `vcgencmd get_throttled` — Raspberry Pi firmware flags for undervoltage,
+//!     frequency capping and thermal throttling, now and since boot (any Pi model).
 //!   * `/sys/class/hwmon/` — kernel-driver-exposed sensors: CPU temperature,
 //!     motherboard voltages on x86 (coretemp, nct6779, etc.), NVMe temperature.
 //!   * `/sys/class/powercap/intel-rapl:0/energy_uj` — Intel/AMD package energy
@@ -36,6 +38,15 @@ use crate::net_telemetry::events::{SysSensor, SysSensorKind, TelemetryEvent};
 /// of dozen sysfs reads don't add measurable system load.
 const POLL_INTERVAL: Duration = Duration::from_millis(2000);
 
+/// `get_throttled` bits. The low nibble is the current state, the same bits shifted by 16 are
+/// sticky since boot.
+pub const THROTTLED_UNDERVOLT_NOW: u32 = 1 << 0;
+pub const THROTTLED_UNDERVOLT_SINCE_BOOT: u32 = 1 << 16;
+
+/// Minimum gap between two undervoltage warnings. A sagging supply can cross the threshold on
+/// every transmission; one warning per window is enough for the log and Telegram.
+const UNDERVOLT_WARN_HOLDOFF: Duration = Duration::from_secs(600);
+
 /// Spawn the background sampler. Returns immediately. The worker probes
 /// each source on every tick and emits a TelemetryEvent::SysHealth with
 /// whatever it managed to collect.
@@ -54,6 +65,10 @@ pub fn spawn_sys_health(sink: TelemetrySink) {
         // the first reading and start emitting power numbers from the second
         // tick onward.
         let mut last_rapl: Option<(u64, Instant)> = read_rapl_uj().map(|uj| (uj, Instant::now()));
+
+        let have_throttled = read_throttled().is_some();
+        let mut undervolt_prev = false;
+        let mut undervolt_warned: Option<Instant> = None;
 
         loop {
             thread::sleep(POLL_INTERVAL);
@@ -126,9 +141,46 @@ pub fn spawn_sys_health(sink: TelemetrySink) {
                 scan_thermal_zones(&mut sensors);
             }
 
-            sink.send(TelemetryEvent::SysHealth { total_power_w, sensors });
+            // ── 7. Pi firmware throttle / undervoltage flags ──────────────
+            let throttled = if have_throttled { read_throttled() } else { None };
+            if let Some(flags) = throttled {
+                let undervolt = flags & THROTTLED_UNDERVOLT_NOW != 0;
+                if undervolt && !undervolt_prev && undervolt_warned.is_none_or(|t| t.elapsed() >= UNDERVOLT_WARN_HOLDOFF) {
+                    tracing::warn!(
+                        "Undervoltage: the Pi supply dropped below 4.63 V (get_throttled=0x{:x}). Check the power supply and cable, especially while transmitting.",
+                        flags
+                    );
+                    undervolt_warned = Some(Instant::now());
+                }
+                undervolt_prev = undervolt;
+            }
+
+            sink.send(TelemetryEvent::SysHealth {
+                total_power_w,
+                sensors,
+                throttled,
+            });
         }
     });
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// vcgencmd get_throttled (Raspberry Pi)
+// ─────────────────────────────────────────────────────────────────────────
+
+fn read_throttled() -> Option<u32> {
+    let out = Command::new("vcgencmd").arg("get_throttled").output().ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse_throttled(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// Parse `throttled=0x50005`.
+fn parse_throttled(text: &str) -> Option<u32> {
+    let hex = text.trim().strip_prefix("throttled=")?;
+    let hex = hex.strip_prefix("0x").unwrap_or(hex);
+    u32::from_str_radix(hex, 16).ok()
 }
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -472,4 +524,20 @@ fn read_string_file(path: &Path) -> Option<String> {
 
 fn read_int_file(path: &Path) -> Option<i64> {
     read_string_file(path)?.parse().ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_get_throttled_output() {
+        assert_eq!(parse_throttled("throttled=0x0\n"), Some(0));
+        let flags = parse_throttled("throttled=0x50005").unwrap();
+        assert_ne!(flags & THROTTLED_UNDERVOLT_NOW, 0);
+        assert_ne!(flags & THROTTLED_UNDERVOLT_SINCE_BOOT, 0);
+        let flags = parse_throttled("throttled=0x50000").unwrap();
+        assert_eq!(flags & THROTTLED_UNDERVOLT_NOW, 0);
+        assert_eq!(parse_throttled("error=1"), None);
+    }
 }

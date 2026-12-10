@@ -475,6 +475,15 @@ body{
 .sys-bigspark{width:100%;height:70px;display:block;background:var(--bg);border:1px solid var(--border);border-radius:6px}
 .sys-bigspark polyline{fill:none;stroke:var(--accent2);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
 .sys-bigspark-cap{font-family:var(--mono);font-size:10px;color:var(--text3);margin-top:3px}
+.sys-throttle{font-size:12px;line-height:1.45;padding:8px 10px;border-radius:6px;margin-bottom:12px;border:1px solid var(--border)}
+.sys-throttle.bad{color:var(--danger);border-color:var(--danger)}
+.sys-throttle.warn{color:var(--warn);border-color:var(--warn)}
+.sys-throttle.ok{color:var(--ok)}
+.gauge-link{cursor:pointer}
+.rssi-hist{width:100%;height:180px;display:block;background:var(--bg);border:1px solid var(--border);border-radius:6px}
+.rssi-hist polyline{fill:none;stroke:var(--accent2);stroke-width:1.6;vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.rssi-hist text{font-family:var(--mono);font-size:10px;fill:var(--text3)}
+.rssi-hist line{stroke:var(--border);stroke-width:1;vector-effect:non-scaling-stroke}
 .sys-sensor-unit{
   font-size:10px;font-weight:500;color:var(--text3);margin-left:2px;
 }
@@ -7272,6 +7281,7 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
           </div>
         </div>
         <div class="card-body" style="padding:14px 18px">
+          <div id="sys-throttle" class="sys-throttle" style="display:none"></div>
           <div id="sys-power-graph" style="display:none;margin-bottom:12px"></div>
           <div id="sys-sensors-empty" style="font-size:12px;color:var(--text3);font-style:italic;display:none" data-i18n="sys_sensors_empty">No sensors detected on this host.</div>
           <div id="sys-sensors-grid" style="display:grid;grid-template-columns:repeat(auto-fill, minmax(160px, 1fr));gap:8px"></div>
@@ -7648,6 +7658,16 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
     <div class="modal-actions">
       <button type="button" class="btn" id="dash-prompt-cancel" onclick="closeDashPrompt(false)" data-i18n="cancel">Cancel</button>
       <button type="button" class="btn btn-primary" id="dash-prompt-ok" onclick="closeDashPrompt(true)" data-i18n="confirm">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="rssi-history-modal" role="dialog" aria-modal="true" aria-labelledby="rssi-history-title">
+  <div class="modal" style="max-width:680px">
+    <div class="modal-title" id="rssi-history-title"></div>
+    <div id="rssi-history-body"></div>
+    <div class="modal-actions">
+      <button type="button" class="btn" onclick="closeRssiHistory()" data-i18n="update_close">Close</button>
     </div>
   </div>
 </div>
@@ -8576,6 +8596,15 @@ const LANGS={
     dgna:'DGNA',dgna_title:'Dynamic group assignment',dgna_modal_title:'⬡ Dynamic Group Assignment',dgna_issi:'Terminal ISSI',dgna_current:'Current groups',dgna_gssi:'Group (GSSI)',dgna_assign:'Assign',dgna_deassign:'Deassign',
     dgna_name:'TG name',dgna_center:'DGNA',dgna_center_sub:'Bulk assign, update, and deassign groups across radios.',dgna_groups_count:'Groups',dgna_radios_count:'Targets',dgna_group_library:'Group Library',dgna_new_group:'New',dgna_search:'Search',dgna_scope:'Coverage',dgna_editor:'Group Editor',dgna_attachment_mode:'Attachment mode',dgna_select_all:'Select all',dgna_select_none:'Clear',dgna_select_attached:'Attached',dgna_select_dynamic:'Dynamic',dgna_assign_selected:'Assign selected',dgna_assign_all:'Assign all radios',dgna_update_selected:'Update selected',dgna_deassign_selected:'Deassign selected',dgna_targets:'Target Radios',dgna_status_col:'Group state',dgna_last_result:'Last result',dgna_activity:'DGNA Activity',
     confirm_clear_sds_log:'Clear the SDS log?',
+    confirm_clear_last_heard:'Clear the Last Heard list? It is also removed from disk.',
+    rssi_history_open:'RSSI history',
+    rssi_history_title:'RSSI history · ISSI {issi}',
+    rssi_history_empty:'No RSSI history for this radio yet. One sample is kept per minute it is heard, for 24 hours.',
+    rssi_history_hint:'{n} one-minute averages · min {lo} · avg {avg} · max {hi}',
+    sys_thr_undervolt:'undervoltage',sys_thr_freqcap:'CPU frequency capped',sys_thr_throttled:'throttled',sys_thr_templimit:'soft temperature limit',
+    sys_thr_ok:'Power supply OK: no undervoltage or throttling since boot.',
+    sys_thr_now:'Now: {list}. Check the power supply and cable.',
+    sys_thr_since_boot:'Since boot: {list}',
     confirm_clear_dapnet_log:'Clear the DAPNET log?',
     confirm_dgna_detach_static:'Detach static GSSI {gssi} from ISSI {issi}?\nThis forces the radio to drop a non-DGNA group.',
     confirm_dgna_detach_bulk:'Detach static GSSI {gssi} from {n} radio(s)?\nThis forces a non-DGNA group off the device.',
@@ -9388,6 +9417,15 @@ const LANGS={
     confirm_kick:'¿Expulsar ISSI {issi}?\nEl terminal será desregistrado y forzado a reconectarse.',
     dgna:'DGNA',dgna_title:'Asignación dinámica de grupo',dgna_modal_title:'⬡ Asignación dinámica de grupo',dgna_issi:'ISSI del terminal',dgna_current:'Grupos actuales',dgna_gssi:'Grupo (GSSI)',dgna_assign:'Asignar',dgna_deassign:'Quitar',
     confirm_clear_sds_log:'¿Vaciar el registro SDS?',
+    confirm_clear_last_heard:'¿Vaciar la lista de Última Actividad? También se borra del disco.',
+    rssi_history_open:'Historial de RSSI',
+    rssi_history_title:'Historial de RSSI · ISSI {issi}',
+    rssi_history_empty:'Todavía no hay historial de RSSI para esta radio. Se guarda una muestra por cada minuto en que se oye, durante 24 horas.',
+    rssi_history_hint:'{n} medias de un minuto · mín {lo} · media {avg} · máx {hi}',
+    sys_thr_undervolt:'subtensión',sys_thr_freqcap:'frecuencia de CPU limitada',sys_thr_throttled:'throttling',sys_thr_templimit:'límite de temperatura suave',
+    sys_thr_ok:'Alimentación correcta: sin subtensión ni throttling desde el arranque.',
+    sys_thr_now:'Ahora: {list}. Revisa la fuente de alimentación y el cable.',
+    sys_thr_since_boot:'Desde el arranque: {list}',
     confirm_clear_dapnet_log:'¿Vaciar el registro DAPNET?',
     confirm_dgna_detach_static:'¿Quitar el GSSI estático {gssi} del ISSI {issi}?\nObliga a la radio a soltar un grupo que no es DGNA.',
     confirm_dgna_detach_bulk:'¿Quitar el GSSI estático {gssi} de {n} radio(s)?\nObliga a soltar un grupo que no es DGNA.',
@@ -14536,7 +14574,7 @@ function lstRenderActivity(){
   const heardRows=heard.map(e=>{
     const destStr=e.dest?`<code>${e.dest}</code>`:'<span class="muted">—</span>';
     return`<tr>
-      <td><span class="num">${escHtml(e.ts||'')}</span></td>
+      <td><span class="num">${escHtml(lastHeardTime(e.ts))}</span></td>
       <td>${msIdCell({issi:e.issi,home:lastHeardHome(e)},'')}</td>
       <td>${typeof activityBadge==='function'?activityBadge(e.activity):escHtml(e.activity||'')}</td>
       <td>${destStr}</td>
@@ -15353,7 +15391,7 @@ function handleMsg(msg){
       if(state.ms[msg.issi])state.ms[msg.issi].energy_saving_mode=msg.mode;
       renderStations();break;
     case 'last_heard':
-      pushLastHeard({issi:msg.issi,activity:msg.activity,dest:msg.dest,ts:new Date().toTimeString().slice(0,8)});
+      pushLastHeard({issi:msg.issi,activity:msg.activity,dest:msg.dest});
       renderLastHeard();break;
     case 'log':appendLog(msg);break;
     case 'sds_log':
@@ -15412,9 +15450,19 @@ function lastSeenLabel(secs){
   if(secs<3600)return`<span class="num">${Math.floor(secs/60)}m${secs%60}s</span>`;
   return`<span class="num" style="color:var(--warn)">${Math.floor(secs/3600)}h${Math.floor((secs%3600)/60)}m</span>`;
 }
+// Same cap as the server's on-disk Last Heard list.
+const LAST_HEARD_MAX=500;
+function lastHeardNow(){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${d.toTimeString().slice(0,8)}`;
+}
+// Entries are "YYYY-MM-DD HH:MM:SS"; today's show the time only.
+function lastHeardTime(ts){
+  ts=String(ts||'');
+  return ts.length>11&&ts.slice(0,10)===lastHeardNow().slice(0,10)?ts.slice(11):ts;
+}
 function pushLastHeard(entry){
-  const now=new Date().toTimeString().slice(0,8);
-  const ts=entry.ts||now;
+  const ts=entry.ts||lastHeardNow();
   const issi=entry.issi,activity=entry.activity,dest=entry.dest||0;
   // call_started often embeds last_heard and the server also emits a last_heard event.
   const dup=(state.lastHeard||[]).some(e=>e&&e.issi===issi&&e.activity===activity&&(e.dest||0)===dest&&e.ts===ts);
@@ -15423,7 +15471,7 @@ function pushLastHeard(entry){
   // radio has left and its (V)ASSI is gone from homeByIssi.
   const home=entry.home||(state.homeByIssi&&state.homeByIssi[issi])||null;
   state.lastHeard.unshift({ts,issi,activity,dest,home});
-  if(state.lastHeard.length>50)state.lastHeard.length=50;
+  if(state.lastHeard.length>LAST_HEARD_MAX)state.lastHeard.length=LAST_HEARD_MAX;
 }
 // Home identity of a Last Heard entry: stored with it, else the radio's current one.
 function lastHeardHome(e){return (e&&e.home)||(state.homeByIssi&&state.homeByIssi[e.issi])||null;}
@@ -15999,7 +16047,7 @@ function renderStations(){
     return`<tr${emg?' class="row-emergency"':''} data-ms-issi="${m.issi}">
       <td>${emg?'<span class="badge badge-emergency">'+t('call_emergency')+'</span> ':''}${msIdCell(m,m.cell!=null?' <span class="badge badge-dim" title="'+escHtmlAttr(t('cells_cell',{n:m.cell}))+'">C'+m.cell+'</span>':'')}</td><td>${grps}</td>
       <td class="col-mobile-hide">${eeLabel(m.energy_saving_mode||0)}</td>
-      <td><div class="gauge ${gcls}"><div class="gauge-track"><div class="gauge-fill" style="width:${pct}%"></div></div><span class="gauge-value">${rL}</span></div></td>
+      <td><div class="gauge gauge-link ${gcls}" onclick="openRssiHistory(${m.issi})" title="${escHtmlAttr(t('rssi_history_open'))}"><div class="gauge-track"><div class="gauge-fill" style="width:${pct}%"></div></div><span class="gauge-value">${rL}</span></div></td>
       <td>${secCell(m)}</td>
       <td><span class="pill pill-ok">${t('online_badge')}</span></td>
       <td class="col-mobile-hide">${lastSeenLabel(ls)}</td>
@@ -16050,7 +16098,7 @@ function renderLastHeard(){
     const online=isOnline?` <span class="pill pill-ok">${t('online_badge')}</span>`:'';
     const issiHtml=msIdCell({issi:e.issi,home:lastHeardHome(e)},online);
     return`<tr>
-      <td><span class="num">${e.ts}</span></td>
+      <td><span class="num" title="${escHtmlAttr(e.ts||'')}">${escHtml(lastHeardTime(e.ts))}</span></td>
       <td>${issiHtml}</td><td>${activityBadge(e.activity)}</td><td>${destStr}</td>
     </tr>`;
   }).join('');
@@ -16058,7 +16106,67 @@ function renderLastHeard(){
   }
   if(typeof lstRenderActivity==='function')lstRenderActivity();
 }
-function clearLastHeard(){state.lastHeard=[];renderLastHeard();}
+async function clearLastHeard(){
+  const ok=await dashConfirm(t('clear'),t('confirm_clear_last_heard'),{danger:true,confirmLabel:t('clear')});
+  if(!ok)return;
+  try{const r=await fetch('/api/last-heard',{method:'DELETE'});if(!r.ok)return;state.lastHeard=[];renderLastHeard();}catch{}
+}
+
+// ── RSSI history (one-minute averages, last 24 h) ─────────────────────────
+async function openRssiHistory(issi){
+  issi=Number(issi)||0;
+  if(!issi)return;
+  const modal=document.getElementById('rssi-history-modal');
+  const title=document.getElementById('rssi-history-title');
+  const body=document.getElementById('rssi-history-body');
+  if(!modal||!body)return;
+  const c=callsigns[issi];
+  if(title)title.textContent=t('rssi_history_title',{issi:String(issi)})+(c&&c.cs?' · '+c.cs:'');
+  body.innerHTML=`<div class="muted" style="font-size:12px">…</div>`;
+  modal.classList.add('open');
+  try{
+    const r=await fetch('/api/rssi-history?issi='+issi,{credentials:'same-origin'});
+    const d=r.ok?await r.json():{samples:[]};
+    body.innerHTML=rssiHistoryHtml(d.samples||[]);
+  }catch{body.innerHTML=rssiHistoryHtml([]);}
+}
+function closeRssiHistory(){
+  const modal=document.getElementById('rssi-history-modal');
+  if(modal)modal.classList.remove('open');
+}
+function rssiHistoryHtml(samples){
+  if(samples.length<2)return `<div class="muted" style="font-size:12px;padding:8px 0">${escHtml(t('rssi_history_empty'))}</div>`;
+  const W=600,H=180,L=44,R=8,T=8,B=20;
+  const t0=samples[0][0],t1=Math.max(samples[samples.length-1][0],t0+1800);
+  let lo=Infinity,hi=-Infinity,sum=0;
+  for(const s of samples){if(s[1]<lo)lo=s[1];if(s[1]>hi)hi=s[1];sum+=s[1];}
+  const avg=sum/samples.length;
+  let ylo=Math.floor(lo-2),yhi=Math.ceil(hi+2);
+  if(yhi-ylo<10){const mid=(yhi+ylo)/2;ylo=Math.floor(mid-5);yhi=Math.ceil(mid+5);}
+  const x=ts=>L+(ts-t0)/(t1-t0)*(W-L-R);
+  const y=v=>T+(1-(v-ylo)/(yhi-ylo))*(H-T-B);
+  // Minutes the radio was not heard break the line instead of bridging them.
+  const segs=[];let cur=[];
+  samples.forEach((s,i)=>{
+    if(i&&s[0]-samples[i-1][0]>300){if(cur.length)segs.push(cur);cur=[];}
+    cur.push(x(s[0]).toFixed(1)+','+y(s[1]).toFixed(1));
+  });
+  if(cur.length)segs.push(cur);
+  const lines=segs.map(p=>p.length>1?`<polyline points="${p.join(' ')}"/>`:`<circle cx="${p[0].split(',')[0]}" cy="${p[0].split(',')[1]}" r="1.5" fill="var(--accent2)"/>`).join('');
+  const hm=ts=>{const d=new Date(ts*1000);return String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');};
+  let grid='';
+  for(let k=0;k<=4;k++){
+    const v=ylo+(yhi-ylo)*k/4,yy=y(v).toFixed(1);
+    grid+=`<line x1="${L}" x2="${W-R}" y1="${yy}" y2="${yy}"/><text x="${L-4}" y="${yy}" text-anchor="end" dominant-baseline="middle">${v.toFixed(0)}</text>`;
+  }
+  for(let k=0;k<=4;k++){
+    const ts=t0+(t1-t0)*k/4;
+    grid+=`<text x="${x(ts).toFixed(1)}" y="${H-5}" text-anchor="${k===0?'start':k===4?'end':'middle'}">${hm(ts)}</text>`;
+  }
+  const f=v=>v.toFixed(1)+' dBFS';
+  return `<svg class="rssi-hist" viewBox="0 0 ${W} ${H}" aria-hidden="true">${grid}${lines}</svg>`
+    +`<div class="sys-bigspark-cap">${escHtml(t('rssi_history_hint',{n:samples.length,lo:f(lo),avg:f(avg),hi:f(hi)}))}</div>`;
+}
 
 // ── SDS Log ───────────────────────────────────────────────────────────────
 function _p2(n){return String(n).padStart(2,'0');}
@@ -22554,7 +22662,9 @@ function renderSystemHealth(msg){
 
   const sensLabel = document.getElementById('sys-sensors-label');
   const sensors = (msg && msg.sensors) || [];
-  if(sensors.length === 0){
+  const throttled = msg && typeof msg.throttled === 'number' ? msg.throttled : null;
+  renderSysThrottle(throttled);
+  if(sensors.length === 0 && throttled === null){
     // Nothing detected — leave the card hidden so we don't clutter the System tab.
     card.style.display = 'none';
     if(sensLabel) sensLabel.style.display = 'none';
@@ -22594,6 +22704,29 @@ function renderSystemHealth(msg){
       totEl.textContent = '';
     }
   }
+}
+
+// Raspberry Pi `get_throttled` flags: bits 0-3 now, bits 16-19 since boot.
+function renderSysThrottle(flags){
+  const el=document.getElementById('sys-throttle');
+  if(!el)return;
+  if(flags===null){el.style.display='none';return;}
+  const now=[],past=[];
+  const names=['sys_thr_undervolt','sys_thr_freqcap','sys_thr_throttled','sys_thr_templimit'];
+  names.forEach(function(k,i){
+    if(flags&(1<<i))now.push(t(k));
+    else if(flags&(1<<(16+i)))past.push(t(k));
+  });
+  let cls='ok',txt=t('sys_thr_ok');
+  if(now.length){cls=(flags&1)?'bad':'warn';txt=t('sys_thr_now',{list:now.join(', ')});}
+  if(past.length){
+    if(!now.length)cls='warn';
+    txt=(now.length?txt+' · ':'')+t('sys_thr_since_boot',{list:past.join(', ')});
+  }
+  el.className='sys-throttle '+cls;
+  el.textContent=txt;
+  el.title='get_throttled=0x'+flags.toString(16);
+  el.style.display='';
 }
 
 function sensorUnit(kind){

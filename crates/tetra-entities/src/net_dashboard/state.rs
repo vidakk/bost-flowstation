@@ -28,7 +28,7 @@ pub struct MsState {
 }
 
 /// Home identity of a Multi Network visitor.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MsHome {
     /// Its ISSI in its own network.
     pub issi: u32,
@@ -82,13 +82,107 @@ pub struct LogEntry {
     pub msg: String,
 }
 
-/// Last Heard entry — one entry per call start or SDS activity
-#[derive(Debug, Clone, serde::Serialize)]
+/// Last Heard entry — one entry per call start or SDS activity. Persisted to disk
+/// (`last_heard.json` next to the active config) so the list survives a restart.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct LastHeardEntry {
-    pub ts: String,       // HH:MM:SS timestamp
+    pub ts: String,       // "YYYY-MM-DD HH:MM:SS" local time
     pub issi: u32,        // source ISSI
     pub activity: String, // "call_group", "call_individual", "sds"
     pub dest: u32,        // destination GSSI or ISSI (0 if unknown)
+    /// Multi Network visitor's home identity, kept so the entry stays readable after it left.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<MsHome>,
+}
+
+/// Per-radio RSSI history: one averaged sample per minute in which the radio was heard.
+#[derive(Debug, Default)]
+pub struct RssiHistory {
+    /// (Unix minute, mean RSSI in tenths of a dBFS), oldest first.
+    pub samples: std::collections::VecDeque<(u32, i16)>,
+    acc_minute: u32,
+    acc_sum: f32,
+    acc_n: u32,
+}
+
+impl RssiHistory {
+    fn close(&mut self) {
+        if self.acc_n > 0 {
+            let mean = self.acc_sum / self.acc_n as f32;
+            self.samples.push_back((self.acc_minute, (mean * 10.0).round() as i16));
+            self.acc_n = 0;
+            self.acc_sum = 0.0;
+        }
+    }
+
+    fn note(&mut self, minute: u32, dbfs: f32) {
+        if self.acc_n > 0 && self.acc_minute != minute {
+            self.close();
+        }
+        self.acc_minute = minute;
+        self.acc_sum += dbfs;
+        self.acc_n += 1;
+    }
+
+    /// Close a finished minute and drop samples past the retention window.
+    fn settle(&mut self, now_minute: u32) {
+        if self.acc_n > 0 && self.acc_minute < now_minute {
+            self.close();
+        }
+        let oldest = now_minute.saturating_sub(RSSI_HISTORY_MINUTES);
+        while self.samples.front().is_some_and(|(m, _)| *m < oldest) {
+            self.samples.pop_front();
+        }
+    }
+
+    /// Closed samples plus the minute still being averaged.
+    fn persisted(&self) -> Vec<(u32, i16)> {
+        let mut out: Vec<(u32, i16)> = self.samples.iter().copied().collect();
+        if self.acc_n > 0 {
+            out.push((self.acc_minute, (self.acc_sum / self.acc_n as f32 * 10.0).round() as i16));
+        }
+        out
+    }
+
+    fn last_minute(&self) -> u32 {
+        if self.acc_n > 0 { self.acc_minute } else { self.samples.back().map(|(m, _)| *m).unwrap_or(0) }
+    }
+
+    /// Samples as `[unix_secs, dbfs]` pairs, including the minute still being averaged.
+    pub fn to_json(&self) -> serde_json::Value {
+        self.persisted()
+            .into_iter()
+            .map(|(m, t)| serde_json::json!([m as u64 * 60, t as f64 / 10.0]))
+            .collect()
+    }
+}
+
+/// RSSI history retention, in one-minute samples.
+pub const RSSI_HISTORY_MINUTES: u32 = 24 * 60;
+/// Most radios kept in the RSSI history; the one heard longest ago is dropped first.
+pub const RSSI_HISTORY_RADIOS: usize = 256;
+/// How often the RSSI history is written to disk.
+const RSSI_HISTORY_FLUSH: std::time::Duration = std::time::Duration::from_secs(300);
+/// Shortest gap between two Last Heard writes; busy group calls change speaker often.
+const LAST_HEARD_FLUSH: std::time::Duration = std::time::Duration::from_secs(15);
+
+fn unix_minute() -> u32 {
+    (std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs()
+        / 60) as u32
+}
+
+/// Write via a temp file and rename, so a power cut mid-write leaves the previous file intact.
+fn write_atomic(path: &std::path::Path, text: &str) {
+    if path.as_os_str().is_empty() {
+        return;
+    }
+    let tmp = path.with_extension("json.tmp");
+    if std::fs::write(&tmp, text).is_ok() {
+        let _ = std::fs::rename(&tmp, path);
+    }
 }
 
 /// SDS Log entry — one SDS message the BS sent or received locally. Persisted to disk
@@ -158,7 +252,16 @@ pub struct DashboardStateInner {
     /// banner. Populated from the EmergencyAlarm / EmergencyCancel telemetry (emergency status).
     pub emergencies: HashMap<u32, EmergencyEntry>,
     pub log_ring: std::collections::VecDeque<LogEntry>,
+    /// Last Heard ring (newest at the front). Backed by an on-disk JSON file.
     pub last_heard: std::collections::VecDeque<LastHeardEntry>,
+    last_heard_path: std::path::PathBuf,
+    last_heard_dirty: bool,
+    last_heard_saved: Instant,
+    /// Per-radio RSSI history by ISSI, kept after the radio leaves. Backed by an on-disk JSON file.
+    pub rssi_history: HashMap<u32, RssiHistory>,
+    rssi_history_path: std::path::PathBuf,
+    rssi_history_dirty: bool,
+    rssi_history_saved: Instant,
     /// SDS Log ring (chronological, oldest at the front). Backed by an on-disk JSON file.
     pub sds_log: std::collections::VecDeque<SdsLogEntry>,
     /// Where `sds_log` is persisted. Empty disables persistence (e.g. config without a parent dir).
@@ -246,6 +349,7 @@ pub struct TxQualitySnapshot {
 pub struct SysHealthSnapshot {
     pub total_power_w: Option<f32>,
     pub sensors: Vec<crate::net_telemetry::events::SysSensor>,
+    pub throttled: Option<u32>,
 }
 
 /// SDR hardware health snapshot, mirrored from TelemetryEvent::SdrHealth.
@@ -287,7 +391,7 @@ impl DashboardStateInner {
     }
 }
 
-pub const LAST_HEARD_MAX: usize = 50;
+pub const LAST_HEARD_MAX: usize = 500;
 /// Max SDS Log entries kept in memory and on disk. The log is human-messaging volume, so a
 /// few hundred entries cover a long history while keeping the JSON file small.
 pub const SDS_LOG_MAX: usize = 500;
@@ -367,12 +471,33 @@ impl DashboardStateInner {
         if !dgna_log.is_empty() {
             tracing::info!("DGNA Log: loaded {} entries from {}", dgna_log.len(), dgna_log_path.display());
         }
+        let last_heard_path = std::path::Path::new(&config_path)
+            .parent()
+            .map(|d| d.join("last_heard.json"))
+            .unwrap_or_else(|| std::path::PathBuf::from("last_heard.json"));
+        let mut last_heard = load_last_heard(&last_heard_path);
+        last_heard.truncate(LAST_HEARD_MAX);
+        if !last_heard.is_empty() {
+            tracing::info!("Last Heard: loaded {} entries from {}", last_heard.len(), last_heard_path.display());
+        }
+        let rssi_history_path = std::path::Path::new(&config_path)
+            .parent()
+            .map(|d| d.join("rssi_history.json"))
+            .unwrap_or_else(|| std::path::PathBuf::from("rssi_history.json"));
+        let rssi_history = load_rssi_history(&rssi_history_path);
         Self {
             ms_map: HashMap::new(),
             calls: HashMap::new(),
             emergencies: HashMap::new(),
             log_ring: std::collections::VecDeque::with_capacity(500),
-            last_heard: std::collections::VecDeque::with_capacity(LAST_HEARD_MAX + 1),
+            last_heard,
+            last_heard_path,
+            last_heard_dirty: false,
+            last_heard_saved: Instant::now(),
+            rssi_history,
+            rssi_history_path,
+            rssi_history_dirty: false,
+            rssi_history_saved: Instant::now(),
             sds_log,
             sds_log_path,
             dapnet_log,
@@ -401,15 +526,76 @@ impl DashboardStateInner {
 
     pub fn push_last_heard(&mut self, issi: u32, activity: &str, dest: u32) {
         let entry = LastHeardEntry {
-            ts: chrono::Local::now().format("%H:%M:%S").to_string(),
+            ts: chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string(),
             issi,
             activity: activity.to_string(),
             dest,
+            home: self.ms_home.get(&issi).cloned(),
         };
         if self.last_heard.len() >= LAST_HEARD_MAX {
             self.last_heard.pop_back();
         }
         self.last_heard.push_front(entry);
+        self.last_heard_dirty = true;
+    }
+
+    pub fn clear_last_heard(&mut self) {
+        self.last_heard.clear();
+        self.last_heard_dirty = true;
+        self.flush(true);
+    }
+
+    /// Add one RSSI report to the radio's current one-minute average.
+    pub fn note_rssi(&mut self, issi: u32, dbfs: f32) {
+        if !dbfs.is_finite() {
+            return;
+        }
+        if self.rssi_history.len() >= RSSI_HISTORY_RADIOS
+            && !self.rssi_history.contains_key(&issi)
+            && let Some(oldest) = self.rssi_history.iter().min_by_key(|(_, h)| h.last_minute()).map(|(k, _)| *k)
+        {
+            self.rssi_history.remove(&oldest);
+        }
+        self.rssi_history.entry(issi).or_default().note(unix_minute(), dbfs);
+        self.rssi_history_dirty = true;
+    }
+
+    /// The radio's RSSI history as `[unix_secs, dbfs]` pairs, oldest first.
+    pub fn rssi_history_json(&mut self, issi: u32) -> serde_json::Value {
+        let now = unix_minute();
+        match self.rssi_history.get_mut(&issi) {
+            Some(h) => {
+                h.settle(now);
+                h.to_json()
+            }
+            None => serde_json::Value::Array(Vec::new()),
+        }
+    }
+
+    /// Write Last Heard and the RSSI history when they changed and their interval has passed
+    /// (`force` writes whatever changed now). Called on every telemetry event, so it stays cheap
+    /// when there is nothing to do.
+    pub fn flush(&mut self, force: bool) {
+        if self.last_heard_dirty && (force || self.last_heard_saved.elapsed() >= LAST_HEARD_FLUSH) {
+            if let Ok(text) = serde_json::to_string(&self.last_heard) {
+                write_atomic(&self.last_heard_path, &text);
+            }
+            self.last_heard_dirty = false;
+            self.last_heard_saved = Instant::now();
+        }
+        if self.rssi_history_dirty && (force || self.rssi_history_saved.elapsed() >= RSSI_HISTORY_FLUSH) {
+            let now = unix_minute();
+            self.rssi_history.retain(|_, h| {
+                h.settle(now);
+                !h.samples.is_empty() || h.acc_n > 0
+            });
+            let on_disk: HashMap<u32, Vec<(u32, i16)>> = self.rssi_history.iter().map(|(k, h)| (*k, h.persisted())).collect();
+            if let Ok(text) = serde_json::to_string(&on_disk) {
+                write_atomic(&self.rssi_history_path, &text);
+            }
+            self.rssi_history_dirty = false;
+            self.rssi_history_saved = Instant::now();
+        }
     }
 
     /// Record a decoded LIP fix. Callers should skip null-island (0,0) init handshakes.
@@ -704,9 +890,86 @@ fn load_dapnet_log(path: &std::path::Path) -> std::collections::VecDeque<DapnetL
     serde_json::from_str(&text).unwrap_or_default()
 }
 
+fn load_last_heard(path: &std::path::Path) -> std::collections::VecDeque<LastHeardEntry> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return std::collections::VecDeque::new();
+    };
+    serde_json::from_str(&text).unwrap_or_default()
+}
+
+fn load_rssi_history(path: &std::path::Path) -> HashMap<u32, RssiHistory> {
+    let Ok(text) = std::fs::read_to_string(path) else {
+        return HashMap::new();
+    };
+    let on_disk: HashMap<u32, Vec<(u32, i16)>> = serde_json::from_str(&text).unwrap_or_default();
+    let now = unix_minute();
+    on_disk
+        .into_iter()
+        .filter_map(|(issi, samples)| {
+            let mut h = RssiHistory {
+                samples: samples.into(),
+                ..Default::default()
+            };
+            h.settle(now);
+            (!h.samples.is_empty()).then_some((issi, h))
+        })
+        .collect()
+}
+
 fn load_dgna_log(path: &std::path::Path) -> std::collections::VecDeque<DgnaLogEntry> {
     let Ok(text) = std::fs::read_to_string(path) else {
         return std::collections::VecDeque::new();
     };
     serde_json::from_str(&text).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_config(tag: &str) -> (std::path::PathBuf, String) {
+        let dir = std::env::temp_dir().join(format!("dash-state-{}-{}", tag, std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let cfg = dir.join("config.toml").to_string_lossy().into_owned();
+        (dir, cfg)
+    }
+
+    #[test]
+    fn rssi_history_averages_per_minute_and_expires() {
+        let mut h = RssiHistory::default();
+        h.note(1000, -80.0);
+        h.note(1000, -70.0);
+        h.note(1001, -90.0);
+        assert_eq!(h.samples.iter().copied().collect::<Vec<_>>(), vec![(1000, -750)]);
+        h.settle(1002);
+        assert_eq!(h.samples.back(), Some(&(1001, -900)));
+        h.settle(1001 + RSSI_HISTORY_MINUTES);
+        assert_eq!(h.samples.front(), Some(&(1001, -900)));
+        h.settle(1002 + RSSI_HISTORY_MINUTES);
+        assert!(h.samples.is_empty());
+    }
+
+    #[test]
+    fn last_heard_and_rssi_history_survive_a_restart() {
+        let (dir, cfg) = temp_config("persist");
+        {
+            let mut s = DashboardStateInner::new(cfg.clone());
+            s.push_last_heard(2001, "call_group", 91);
+            s.push_last_heard(2002, "sds", 2001);
+            s.note_rssi(2001, -72.5);
+            s.flush(true);
+        }
+        let mut s = DashboardStateInner::new(cfg.clone());
+        let issis: Vec<u32> = s.last_heard.iter().map(|e| e.issi).collect();
+        assert_eq!(issis, vec![2002, 2001]);
+        assert_eq!(s.last_heard[0].ts.len(), "YYYY-MM-DD HH:MM:SS".len());
+        let samples = s.rssi_history_json(2001);
+        assert_eq!(samples.as_array().map(|a| a.len()), Some(1));
+        assert_eq!(samples[0][1].as_f64(), Some(-72.5));
+
+        s.clear_last_heard();
+        assert!(DashboardStateInner::new(cfg).last_heard.is_empty());
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

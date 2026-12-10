@@ -2661,6 +2661,7 @@ impl DashboardServer {
                     if let Some(e) = s.ms_map.get_mut(issi) {
                         e.rssi_dbfs = Some(*rssi_dbfs);
                         e.last_seen = Instant::now();
+                        s.note_rssi(*issi, *rssi_dbfs);
                     }
                 }
                 TelemetryEvent::MsEnergySaving { issi, mode } => {
@@ -2902,11 +2903,16 @@ impl DashboardServer {
                         rx_gains: rx_gains.clone(),
                     });
                 }
-                TelemetryEvent::SysHealth { total_power_w, sensors } => {
+                TelemetryEvent::SysHealth {
+                    total_power_w,
+                    sensors,
+                    throttled,
+                } => {
                     s.push_sys_history(*total_power_w, sensors);
                     s.last_sys_health = Some(crate::net_dashboard::state::SysHealthSnapshot {
                         total_power_w: *total_power_w,
                         sensors: sensors.clone(),
+                        throttled: *throttled,
                     });
                 }
                 TelemetryEvent::HealthSnapshot(h) => {
@@ -2957,6 +2963,7 @@ impl DashboardServer {
                 TelemetryEvent::CellRf { .. } => {} // handled above
                 TelemetryEvent::StationVersion { .. } | TelemetryEvent::SiteLocation { .. } => {}
             }
+            s.flush(false);
         }
         if let Some(json) = msg {
             self.broadcast(&json);
@@ -3266,10 +3273,15 @@ fn event_to_ws_msg(event: &TelemetryEvent) -> Option<String> {
             "tx_gains": tx_gains,
             "rx_gains": rx_gains,
         }),
-        TelemetryEvent::SysHealth { total_power_w, sensors } => serde_json::json!({
+        TelemetryEvent::SysHealth {
+            total_power_w,
+            sensors,
+            throttled,
+        } => serde_json::json!({
             "type": "sys_health",
             "total_power_w": total_power_w,
             "sensors": sensors,
+            "throttled": throttled,
         }),
         TelemetryEvent::HealthSnapshot(h) => serde_json::json!({
             "type": "health",
@@ -4800,6 +4812,17 @@ fn handle_connection(
         let mut s = stream;
         drain_http_headers(&mut s);
         serve_dgna_log_clear(s, &state);
+    } else if req_line.contains("DELETE /api/last-heard") {
+        let mut s = stream;
+        drain_http_headers(&mut s);
+        serve_last_heard_clear(s, &state);
+    } else if req_line.contains("GET /api/rssi-history") {
+        let issi = request_path(&req_line)
+            .and_then(|p| query_params(p).get("issi").and_then(|v| v.parse::<u32>().ok()))
+            .unwrap_or(0);
+        let mut s = stream;
+        drain_http_headers(&mut s);
+        serve_rssi_history(s, &state, issi);
     } else if req_line.contains("GET /api/dapnet-log") {
         let mut s = stream;
         drain_http_headers(&mut s);
@@ -8989,6 +9012,24 @@ fn serve_dgna_log_clear(stream: PrefixedConn, state: &DashboardState) {
         s.clear_dgna_log();
     }
     http_json_response(stream, 200, "{\"ok\":true}");
+}
+
+/// DELETE /api/last-heard — clear the persisted Last Heard list.
+fn serve_last_heard_clear(stream: PrefixedConn, state: &DashboardState) {
+    if let Ok(mut s) = state.write() {
+        s.clear_last_heard();
+    }
+    http_json_response(stream, 200, "{\"ok\":true}");
+}
+
+/// GET /api/rssi-history?issi=N — one-minute RSSI averages for a radio, `[unix_secs, dbfs]` pairs.
+fn serve_rssi_history(stream: PrefixedConn, state: &DashboardState, issi: u32) {
+    let samples = match state.write() {
+        Ok(mut s) => s.rssi_history_json(issi),
+        Err(_) => serde_json::Value::Array(Vec::new()),
+    };
+    let body = serde_json::json!({ "issi": issi, "samples": samples }).to_string();
+    http_json_response(stream, 200, &body);
 }
 
 /// GET /api/dapnet-log — the persisted DAPNET Log as a JSON array, newest entry first.

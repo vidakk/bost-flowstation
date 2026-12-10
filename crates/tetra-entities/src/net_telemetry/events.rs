@@ -211,6 +211,9 @@ pub enum TelemetryEvent {
         total_power_w: Option<f32>,
         /// Individual sensor readings, in display order.
         sensors: Vec<SysSensor>,
+        /// Raspberry Pi `vcgencmd get_throttled` flags (undervoltage, frequency cap, throttling;
+        /// low bits now, bits 16.. since boot). None off a Pi.
+        throttled: Option<u32>,
     },
     /// Lite stack-health roll-up (Service / Backhaul / Radios / Congestion), emitted by the
     /// health monitor every few seconds. Rendered as the dashboard "System Health" tile and used
