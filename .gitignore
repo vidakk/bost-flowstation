@@ -1,4 +1,8 @@
 /target/
 
+# Station data written next to config.toml
+rssi_history.json
+last_heard.json
+
 # ETSI specifications (copyrighted, kept locally)
 Docs/spec/
