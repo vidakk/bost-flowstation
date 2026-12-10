@@ -265,6 +265,14 @@ pub struct AsteriskEntity {
     register_status: String,
     last_register: Option<Instant>,
     last_options: Option<Instant>,
+    /// The keepalive OPTIONS keeps one Call-ID and counts CSeq up, like REGISTER, so the
+    /// authenticated retry of a challenged probe belongs to the same call (RFC 3261 §22.2).
+    options_call_id: String,
+    options_cseq: u32,
+    /// Last digest challenge for OPTIONS; reused so later probes go out authorised.
+    options_auth: Option<DigestChallenge>,
+    /// Set once the current probe was retried with credentials; a second 401 is an error.
+    options_auth_retry_sent: bool,
     last_rx: Option<String>,
     last_tx: Option<String>,
     last_error: Option<String>,
@@ -291,6 +299,7 @@ impl AsteriskEntity {
             config,
             next_rtp_port: asterisk_config.rtp_port_min,
             register_call_id: format!("flow-reg-{}@{}", Uuid::new_v4(), asterisk_config.contact_host),
+            options_call_id: format!("flow-options-{}@{}", Uuid::new_v4(), asterisk_config.contact_host),
             asterisk_config,
             sip_socket,
             remote,
@@ -304,6 +313,9 @@ impl AsteriskEntity {
             register_status: "not registered".to_string(),
             last_register: None,
             last_options: None,
+            options_cseq: 1,
+            options_auth: None,
+            options_auth_retry_sent: false,
             last_rx: None,
             last_tx: None,
             last_error: None,
@@ -355,6 +367,10 @@ impl AsteriskEntity {
         self.register_status = "not registered".to_string();
         self.last_register = None;
         self.last_options = None;
+        self.options_call_id = format!("flow-options-{}@{}", Uuid::new_v4(), new.contact_host);
+        self.options_cseq = 1;
+        self.options_auth = None;
+        self.options_auth_retry_sent = false;
         self.asterisk_config = new;
         tracing::info!("AsteriskEntity: configuration reloaded");
     }
@@ -501,19 +517,33 @@ impl AsteriskEntity {
         self.send_sip(request, "REGISTER");
     }
 
+    /// Periodic keepalive: a fresh probe that may be retried once with credentials.
+    fn start_options_probe(&mut self) {
+        self.options_auth_retry_sent = false;
+        self.send_options();
+    }
+
     fn send_options(&mut self) {
         let uri = format!("sip:{}", self.asterisk_config.remote_host);
         let branch = self.next_branch();
+        let cseq = self.options_cseq;
+        self.options_cseq = self.options_cseq.saturating_add(1);
+        let auth = self
+            .options_auth
+            .as_ref()
+            .map(|challenge| self.authorization_header("OPTIONS", &uri, challenge));
+        let auth_line = auth.map(|line| format!("{}\r\n", line)).unwrap_or_default();
         let request = format!(
             "OPTIONS {} SIP/2.0\r\n\
              Via: SIP/2.0/UDP {}:{};branch={};rport\r\n\
              Max-Forwards: 70\r\n\
              From: <{}>;tag=flowopt\r\n\
              To: <{}>\r\n\
-             Call-ID: flow-options-{}@{}\r\n\
-             CSeq: 1 OPTIONS\r\n\
+             Call-ID: {}\r\n\
+             CSeq: {} OPTIONS\r\n\
              Contact: <{}>\r\n\
              Accept: application/sdp\r\n\
+             {}\
              Content-Length: 0\r\n\r\n",
             uri,
             self.asterisk_config.contact_host,
@@ -521,12 +551,44 @@ impl AsteriskEntity {
             branch,
             self.local_uri(),
             uri,
-            Uuid::new_v4(),
-            self.asterisk_config.contact_host,
-            self.contact_uri()
+            self.options_call_id,
+            cseq,
+            self.contact_uri(),
+            auth_line
         );
         self.last_options = Some(Instant::now());
-        self.send_sip(request, "OPTIONS");
+        self.send_sip(request, if auth_line.is_empty() { "OPTIONS" } else { "OPTIONS (auth)" });
+    }
+
+    fn handle_options_response(&mut self, msg: &SipMessage, code: u16, addr: SocketAddr) {
+        // Only answers to our own keepalive; anything else must not steer the auth state.
+        if !msg.call_id().is_some_and(|id| id.eq_ignore_ascii_case(&self.options_call_id)) {
+            return;
+        }
+        match code {
+            200..=299 => {
+                self.last_rx = Some(format!("OPTIONS {} from {}", code, addr));
+                if self.last_error.as_deref().is_some_and(|e| e.starts_with("OPTIONS rejected")) {
+                    self.last_error = None;
+                }
+            }
+            401 | 407 => {
+                let challenge = Self::parse_challenge(msg);
+                if !self.options_auth_retry_sent
+                    && let Some(challenge) = challenge
+                {
+                    // First challenge of this probe, or the cached nonce went stale.
+                    self.options_auth = Some(challenge);
+                    self.options_auth_retry_sent = true;
+                    self.send_options();
+                } else {
+                    // Rejected with our credentials: start the next probe without them.
+                    self.options_auth = None;
+                    self.set_error(format!("OPTIONS rejected with SIP {} (check auth_user and password)", code));
+                }
+            }
+            _ => {}
+        }
     }
 
     fn build_sdp(&self, rtp_port: u16) -> String {
@@ -1442,11 +1504,7 @@ impl AsteriskEntity {
         };
         match msg.cseq_method() {
             Some("REGISTER") => self.handle_register_response(&msg, code),
-            Some("OPTIONS") => {
-                if (200..300).contains(&code) {
-                    self.last_rx = Some(format!("OPTIONS {} from {}", code, addr));
-                }
-            }
+            Some("OPTIONS") => self.handle_options_response(&msg, code, addr),
             Some("INVITE") => self.handle_invite_response(queue, &msg, code),
             Some("BYE") | Some("CANCEL") => {}
             _ => {}
@@ -1622,7 +1680,7 @@ impl AsteriskEntity {
 
         let interval = Duration::from_secs(self.asterisk_config.options_interval_secs.max(5));
         if self.last_options.map(|last| now.duration_since(last) >= interval).unwrap_or(true) {
-            self.send_options();
+            self.start_options_probe();
         }
     }
 }
@@ -1806,6 +1864,139 @@ mod tests {
         assert!(request.contains("\r\nCSeq: 3 BYE\r\n"), "{}", request);
         assert!(request.contains("\r\nFrom: <sip:flowstation@pbx.local>;tag=flowabcd\r\n"), "{}", request);
         assert!(request.contains("\r\nTo: <sip:1001@pbx.local>;tag=as1234\r\n"), "{}", request);
+    }
+
+    /// Entity talking to a fake Asterisk on loopback. `enabled = false` lets both ports be 0.
+    fn entity_with_fake_pbx() -> (AsteriskEntity, UdpSocket) {
+        let pbx = UdpSocket::bind("127.0.0.1:0").unwrap();
+        pbx.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        let toml = format!(
+            r#"config_version = "0.6"
+stack_mode = "Bs"
+[phy_io]
+backend = "None"
+[net_info]
+mcc = 901
+mnc = 9999
+[cell_info]
+main_carrier = 1584
+freq_band = 4
+freq_offset = 0
+duplex_spacing = 4
+reverse_operation = false
+location_area = 1
+[asterisk]
+enabled = false
+register = false
+bind_addr = "127.0.0.1"
+bind_port = 0
+remote_host = "127.0.0.1"
+remote_port = {}
+auth_user = "flowstation"
+password = "secret"
+"#,
+            pbx.local_addr().unwrap().port()
+        );
+        let cfg = tetra_config::bluestation::parsing::from_toml_str(&toml).unwrap();
+        let entity = AsteriskEntity::new(SharedConfig::from_parts(cfg, None)).unwrap();
+        (entity, pbx)
+    }
+
+    fn pbx_recv(pbx: &UdpSocket) -> (String, SocketAddr) {
+        let mut buf = [0u8; SIP_MAX_DATAGRAM];
+        let (len, from) = pbx.recv_from(&mut buf).unwrap();
+        (String::from_utf8_lossy(&buf[..len]).into_owned(), from)
+    }
+
+    fn header<'a>(request: &'a str, name: &str) -> Option<&'a str> {
+        request
+            .split("\r\n")
+            .find_map(|l| l.split_once(':').filter(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v.trim()))
+    }
+
+    fn pbx_answer(pbx: &UdpSocket, to: SocketAddr, request: &str, status: &str, extra: &str) {
+        let response = format!(
+            "SIP/2.0 {}\r\nVia: {}\r\nFrom: {}\r\nTo: {};tag=as1\r\nCall-ID: {}\r\nCSeq: {}\r\n{}Content-Length: 0\r\n\r\n",
+            status,
+            header(request, "Via").unwrap(),
+            header(request, "From").unwrap(),
+            header(request, "To").unwrap(),
+            header(request, "Call-ID").unwrap(),
+            header(request, "CSeq").unwrap(),
+            extra
+        );
+        pbx.send_to(response.as_bytes(), to).unwrap();
+    }
+
+    /// Let the entity read whatever the fake PBX sent (loopback, but not synchronous).
+    fn poll_until(entity: &mut AsteriskEntity, done: impl Fn(&AsteriskEntity) -> bool) {
+        let mut queue = MessageQueue::new();
+        for _ in 0..200 {
+            entity.poll_sip(&mut queue);
+            if done(&*entity) {
+                return;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        panic!("entity never reached the expected state");
+    }
+
+    const CHALLENGE: &str = "WWW-Authenticate: Digest realm=\"asterisk\", nonce=\"abc123\", algorithm=MD5, qop=\"auth\"\r\n";
+
+    #[test]
+    fn challenged_options_is_retried_with_digest_in_the_same_call() {
+        let (mut entity, pbx) = entity_with_fake_pbx();
+        entity.start_options_probe();
+        let (first, from) = pbx_recv(&pbx);
+        assert!(header(&first, "Authorization").is_none(), "{}", first);
+        assert_eq!(header(&first, "CSeq"), Some("1 OPTIONS"));
+
+        pbx_answer(&pbx, from, &first, "401 Unauthorized", CHALLENGE);
+        poll_until(&mut entity, |e| e.options_auth_retry_sent);
+        let (retry, from) = pbx_recv(&pbx);
+        assert_eq!(header(&retry, "Call-ID"), header(&first, "Call-ID"));
+        assert_eq!(header(&retry, "CSeq"), Some("2 OPTIONS"));
+        let auth = header(&retry, "Authorization").expect("retry carries credentials");
+        assert!(auth.starts_with("Digest username=\"flowstation\""), "{}", auth);
+        assert!(auth.contains("nonce=\"abc123\"") && auth.contains("qop=auth"), "{}", auth);
+        // A Via branch is per transaction, so the retry must not reuse the first one.
+        assert_ne!(header(&retry, "Via"), header(&first, "Via"));
+
+        pbx_answer(&pbx, from, &retry, "200 OK", "");
+        poll_until(&mut entity, |e| e.last_rx.as_deref().is_some_and(|rx| rx.starts_with("OPTIONS 200")));
+        assert!(entity.last_error.is_none());
+
+        // The next probe goes out authorised straight away.
+        entity.start_options_probe();
+        let (next, _) = pbx_recv(&pbx);
+        assert_eq!(header(&next, "CSeq"), Some("3 OPTIONS"));
+        assert!(header(&next, "Authorization").is_some(), "{}", next);
+    }
+
+    #[test]
+    fn options_rejected_twice_reports_an_error_instead_of_looping() {
+        let (mut entity, pbx) = entity_with_fake_pbx();
+        entity.start_options_probe();
+        let (first, from) = pbx_recv(&pbx);
+        pbx_answer(&pbx, from, &first, "401 Unauthorized", CHALLENGE);
+        poll_until(&mut entity, |e| e.options_auth_retry_sent);
+        let (retry, from) = pbx_recv(&pbx);
+        pbx_answer(&pbx, from, &retry, "401 Unauthorized", CHALLENGE);
+        poll_until(&mut entity, |e| e.last_error.is_some());
+        assert!(entity.last_error.as_deref().unwrap().starts_with("OPTIONS rejected with SIP 401"));
+        assert!(entity.options_auth.is_none());
+
+        pbx.set_read_timeout(Some(Duration::from_millis(100))).unwrap();
+        let mut buf = [0u8; SIP_MAX_DATAGRAM];
+        assert!(pbx.recv_from(&mut buf).is_err(), "no third OPTIONS within the same probe");
+
+        // The next probe starts clean, and a 200 clears the error.
+        pbx.set_read_timeout(Some(Duration::from_secs(2))).unwrap();
+        entity.start_options_probe();
+        let (next, from) = pbx_recv(&pbx);
+        assert!(header(&next, "Authorization").is_none(), "{}", next);
+        pbx_answer(&pbx, from, &next, "200 OK", "");
+        poll_until(&mut entity, |e| e.last_error.is_none());
     }
 
     #[test]
