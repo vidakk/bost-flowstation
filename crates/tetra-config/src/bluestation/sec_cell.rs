@@ -57,6 +57,28 @@ pub struct CfgWapIp {
     pub response_ttl: u8,
     /// Largest uplink UDP request payload accepted, in bytes (1..=1024).
     pub max_request_payload_bytes: usize,
+    /// First IPv4 address lent to a radio that asks for a dynamic address.
+    pub pool_start: [u8; 4],
+    /// How many addresses the pool holds (1..=64). The gateway address itself is never lent.
+    pub pool_size: u8,
+}
+
+/// Sixteen addresses from `.16` in the gateway's subnet, skipping the gateway when it is `.16`.
+pub fn default_wap_pool(gateway: [u8; 4]) -> ([u8; 4], u8) {
+    let mut start = gateway;
+    start[3] = if gateway[3] == 16 { 17 } else { 16 };
+    (start, 16)
+}
+
+fn compile_wap_pool(gateway: [u8; 4], start: Option<[u8; 4]>, size: Option<u8>) -> ([u8; 4], u8) {
+    let (fallback, fallback_size) = default_wap_pool(gateway);
+    let mut start = start.unwrap_or(fallback);
+    if start[3] > 254 {
+        start = fallback;
+    }
+    let room = 255u16.saturating_sub(start[3] as u16).max(1);
+    let size = (size.unwrap_or(fallback_size) as u16).clamp(1, 64).min(room) as u8;
+    (start, size)
 }
 
 /// Serde DTO for `[cell_info.wap_ip]`.
@@ -68,6 +90,8 @@ pub struct WapIpDto {
     pub port: Option<u16>,
     pub response_ttl: Option<u8>,
     pub max_request_payload_bytes: Option<usize>,
+    pub pool_start: Option<String>,
+    pub pool_size: Option<u8>,
 }
 
 /// Which sites the WAP web proxy may fetch.
@@ -700,12 +724,18 @@ pub fn cell_dto_to_cfg(ci: CellInfoDto) -> CfgCellInfo {
             per_issi: h.compiled_per_issi(),
             text: h.text.unwrap_or_default(),
         }),
-        wap_ip: ci.wap_ip.map(|w| CfgWapIp {
-            enabled: w.enabled.unwrap_or(false),
-            address: parse_ipv4_octets(w.address.as_deref()).unwrap_or([10, 0, 0, 1]),
-            port: w.port.filter(|&p| p != 0).unwrap_or(9200),
-            response_ttl: w.response_ttl.filter(|&t| t != 0).unwrap_or(32),
-            max_request_payload_bytes: w.max_request_payload_bytes.unwrap_or(1024).clamp(1, 1024),
+        wap_ip: ci.wap_ip.map(|w| {
+            let address = parse_ipv4_octets(w.address.as_deref()).unwrap_or([10, 0, 0, 1]);
+            let (pool_start, pool_size) = compile_wap_pool(address, parse_ipv4_octets(w.pool_start.as_deref()), w.pool_size);
+            CfgWapIp {
+                enabled: w.enabled.unwrap_or(false),
+                address,
+                port: w.port.filter(|&p| p != 0).unwrap_or(9200),
+                response_ttl: w.response_ttl.filter(|&t| t != 0).unwrap_or(32),
+                max_request_payload_bytes: w.max_request_payload_bytes.unwrap_or(1024).clamp(1, 1024),
+                pool_start,
+                pool_size,
+            }
         }),
         wap_proxy: ci.wap_proxy.map(WapProxyDto::compile),
         neighbor_cells_ca: ci.neighbor_cells_ca,

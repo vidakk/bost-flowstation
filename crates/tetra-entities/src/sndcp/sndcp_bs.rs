@@ -53,9 +53,8 @@ const RESPONSE_WAIT_TIMER: u64 = 8; // 8 = 10 s (28.116)
 const TIA_IPV4_STATIC: u64 = 1; // Type identifier in accept: 1 = IPv4 Static Address (28.126)
 const TIA_IPV4_DYNAMIC: u64 = 2; // 2 = IPv4 Dynamic Address
 const MTU_1500: u64 = 4; // 4 = 1500 octets (28.79)
-/// Address handed to a MS that requested a dynamic IPv4 (ATID != 0). Static requests get the address
-/// the MS asked for, echoed back.
-const POOL_IPV4: u64 = 0xC0A8_01B4; // 192.168.1.180
+/// A dynamic lease lasts as long as the standby timer we advertise (code 5 = 10 minutes).
+const LEASE_SECS: u64 = 600;
 
 // CHAP authentication carried in the Protocol configuration options (PCO) type-3 element.
 // Motorola/Dimetra radios run PPP CHAP (RFC 1994) inside PDP context activation: the DEMAND's PCO
@@ -85,35 +84,52 @@ struct WapReplyTo {
 pub struct Sndcp {
     config: SharedConfig,
     proxy: WapProxy<WapReplyTo>,
+    leases: LeaseBook,
 }
 
 impl Sndcp {
     pub fn new(config: SharedConfig) -> Self {
-        Self { config, proxy: WapProxy::default() }
+        Self { config, proxy: WapProxy::default(), leases: LeaseBook::default() }
     }
 
     /// An SNDCP entity whose WAP web proxy fetches with `fetcher` instead of over HTTP.
     pub fn with_fetcher(config: SharedConfig, fetcher: Box<dyn wap_proxy::Fetcher>) -> Self {
-        Self { config, proxy: WapProxy::with_fetcher(fetcher) }
+        Self { config, proxy: WapProxy::with_fetcher(fetcher), leases: LeaseBook::default() }
     }
 
     /// Reply to an SN-ACTIVATE PDP CONTEXT DEMAND with a spec-conformant SN-ACTIVATE PDP CONTEXT
     /// ACCEPT (table 28.23): echo the requested NSAPI and grant the IPv4 the MS asked for (or one
     /// from the pool for a dynamic request), with mandatory timers/MTU and no optional elements.
     /// `demand` is the SNDCP PDU bit-string (after the 3-bit MLE discriminator).
-    fn send_pdp_accept(&self, queue: &mut MessageQueue, ind: &LtpdMleUnitdataInd, demand: &str) {
+    fn send_pdp_accept(&mut self, queue: &mut MessageQueue, ind: &LtpdMleUnitdataInd, demand: &str) {
         // Decode the DEMAND mandatory header (table 28.24): type(4) version(4) NSAPI(4) ATID(3)
         // [IPv4(32) when ATID==0].
         let bits = |off: usize, n: usize| -> Option<u64> { demand.get(off..off + n).and_then(|s| u64::from_str_radix(s, 2).ok()) };
         let nsapi = bits(8, 4).unwrap_or(1);
         let atid = bits(12, 3).unwrap_or(0);
-        let (tia, ipv4) = if atid == 0 {
-            // Static: the MS asked for a specific IPv4 (bits 15..47) — grant it.
-            (TIA_IPV4_STATIC, bits(15, 32).unwrap_or(POOL_IPV4))
-        } else {
-            // Dynamic (or other): assign one from the pool.
-            (TIA_IPV4_DYNAMIC, POOL_IPV4)
+        let wap = self.config.config().cell.wap_ip;
+        let gateway = wap.map(|w| ipv4_u32(w.address)).unwrap_or(ipv4_u32(WAP_DEFAULT_ADDRESS));
+        let (pool_start, pool_size) = match wap {
+            Some(w) => (w.pool_start, w.pool_size),
+            None => tetra_config::bluestation::default_wap_pool(WAP_DEFAULT_ADDRESS),
         };
+        let requested = if atid == 0 { bits(15, 32).map(|v| v as u32) } else { None };
+        let Some(addr) = self.leases.assign(
+            ind.received_tetra_address.ssi,
+            requested,
+            gateway,
+            pool_start,
+            pool_size,
+            std::time::Instant::now(),
+        ) else {
+            tracing::warn!(
+                "SNDCP: no PDP address for {:?} (pool full, or the address is the gateway or already leased)",
+                ind.received_tetra_address
+            );
+            return;
+        };
+        let tia = if atid == 0 { TIA_IPV4_STATIC } else { TIA_IPV4_DYNAMIC };
+        let ipv4 = addr as u64;
 
         // Build the ACCEPT (table 28.23), prefixed with the 3-bit MLE SNDCP discriminator.
         let mut sdu = BitBuffer::new_autoexpand(16);
@@ -686,13 +702,88 @@ impl TetraEntityTrait for Sndcp {
             }
             Some(t) if t == SN_PDU_UNITDATA as u8 || t == SN_PDU_DATA => self.handle_wap_data(queue, ind, pdu),
             Some(SN_PDU_DEACTIVATE_DEMAND) => {
-                // The MS asked to tear the context down. We let it lapse via the standby timer rather
-                // than emit a DEACTIVATE ACCEPT, whose exact on-air layout is not pinned by a vector.
-                tracing::info!("SNDCP: <- SN-DEACTIVATE PDP CONTEXT DEMAND from {:?}; context will lapse on standby timeout", ind.received_tetra_address);
+                // The MS asked to tear the context down. The address goes back to the pool. There
+                // is no pinned SN-DEACTIVATE ACCEPT layout, so nothing is sent on air.
+                self.leases.release(ind.received_tetra_address.ssi);
+                tracing::info!("SNDCP: <- SN-DEACTIVATE PDP CONTEXT DEMAND from {:?}; address released", ind.received_tetra_address);
             }
             _ => {}
         }
     }
+}
+
+struct PdpLease {
+    issi: u32,
+    addr: u32,
+    expires: std::time::Instant,
+}
+
+#[derive(Default)]
+struct LeaseBook {
+    leases: Vec<PdpLease>,
+}
+
+fn ipv4_u32(o: [u8; 4]) -> u32 {
+    u32::from_be_bytes(o)
+}
+
+impl LeaseBook {
+    fn release(&mut self, issi: u32) {
+        self.leases.retain(|l| l.issi != issi);
+    }
+
+    /// `requested` is the static address the radio asked for. `None` takes the next free pool address.
+    /// The same radio keeps its address until deactivate or the standby timer.
+    fn assign(
+        &mut self,
+        issi: u32,
+        requested: Option<u32>,
+        gateway: u32,
+        pool_start: [u8; 4],
+        pool_size: u8,
+        now: std::time::Instant,
+    ) -> Option<u32> {
+        self.leases.retain(|l| l.expires > now);
+        let pool = pool_addrs(pool_start, pool_size, gateway);
+        let held = self.leases.iter().find(|l| l.issi == issi).map(|l| l.addr);
+        let addr = if let Some(want) = requested {
+            if want == gateway || want == 0 {
+                return None;
+            }
+            if self.leases.iter().any(|l| l.addr == want && l.issi != issi) {
+                return None;
+            }
+            want
+        } else if let Some(prev) = held.filter(|a| pool.contains(a)) {
+            prev
+        } else {
+            pool.into_iter().find(|a| !self.leases.iter().any(|l| l.addr == *a))?
+        };
+        self.leases.retain(|l| l.issi != issi);
+        self.leases.push(PdpLease {
+            issi,
+            addr,
+            expires: now + std::time::Duration::from_secs(LEASE_SECS),
+        });
+        Some(addr)
+    }
+}
+
+fn pool_addrs(start: [u8; 4], size: u8, gateway: u32) -> Vec<u32> {
+    let base = ipv4_u32(start);
+    let mut out = Vec::new();
+    for i in 0..size {
+        let addr = base.wrapping_add(i as u32);
+        if addr >> 8 != base >> 8 {
+            break;
+        }
+        let last = addr & 0xff;
+        if last == 0 || last == 255 || addr == gateway {
+            continue;
+        }
+        out.push(addr);
+    }
+    out
 }
 
 #[cfg(test)]
@@ -701,6 +792,41 @@ mod tests {
 
     fn hex_to_bits(hex: &str) -> String {
         hex.chars().map(|c| format!("{:04b}", c.to_digit(16).unwrap())).collect()
+    }
+
+    #[test]
+    fn two_radios_get_different_addresses_and_keep_them() {
+        let mut book = LeaseBook::default();
+        let now = std::time::Instant::now();
+        let gw = ipv4_u32([10, 0, 0, 1]);
+        let a = book.assign(1, None, gw, [10, 0, 0, 16], 16, now).unwrap();
+        let b = book.assign(2, None, gw, [10, 0, 0, 16], 16, now).unwrap();
+        assert_ne!(a, b);
+        assert_eq!(book.assign(1, None, gw, [10, 0, 0, 16], 16, now).unwrap(), a);
+        assert_eq!(a, ipv4_u32([10, 0, 0, 16]));
+    }
+
+    #[test]
+    fn a_full_pool_and_the_gateway_are_not_handed_out() {
+        let mut book = LeaseBook::default();
+        let now = std::time::Instant::now();
+        let gw = ipv4_u32([10, 0, 0, 1]);
+        assert!(book.assign(1, None, gw, [10, 0, 0, 16], 1, now).is_some());
+        assert!(book.assign(2, None, gw, [10, 0, 0, 16], 1, now).is_none());
+        assert!(book.assign(3, Some(gw), gw, [10, 0, 0, 16], 16, now).is_none());
+        book.release(1);
+        assert!(book.assign(2, None, gw, [10, 0, 0, 16], 1, now).is_some());
+    }
+
+    #[test]
+    fn a_lease_expires_with_the_standby_timer() {
+        let mut book = LeaseBook::default();
+        let now = std::time::Instant::now();
+        let gw = ipv4_u32([10, 0, 0, 1]);
+        let first = book.assign(1, None, gw, [10, 0, 0, 16], 1, now).unwrap();
+        let later = now + std::time::Duration::from_secs(LEASE_SECS + 1);
+        let again = book.assign(2, None, gw, [10, 0, 0, 16], 1, later).unwrap();
+        assert_eq!(first, again);
     }
 
     #[test]

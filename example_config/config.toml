@@ -410,6 +410,8 @@ voice_service = true
 # [cell_info.wap_ip]
 # enabled                   = true        # master switch (default: false)
 # address                   = "10.0.0.1"  # BS gateway IPv4 the radio targets; MUST be quoted (default: "10.0.0.1")
+# pool_start                = "10.0.0.16" # first address lent to a radio (default: .16 in the gateway subnet)
+# pool_size                 = 16          # how many addresses, 1–64 (default: 16). The gateway itself is never lent.
 # port                      = 9200        # UDP port the WAP request is sent to (default: 9200)
 # response_ttl              = 32          # IPv4 TTL on the downlink reply (default: 32)
 # max_request_payload_bytes = 1024        # cap on an inbound request, bytes (1–1024; default: 1024)
@@ -1063,6 +1065,16 @@ voice_service = true
 # telegram_prefix = "GeoAlarm"
 
 ###############################################################################
+
+# OPTIONAL: loopback ISSI. A simplex private call to this ISSI is answered on the
+# station, recorded, and played back on the same channel. It does not leave the
+# station and is not sent to Brew. Off unless this section is present and enabled.
+# The ISSI must not be 9999 (BS control) or a radio that is actually registered.
+#
+# [loopback]
+# enabled  = true
+# issi     = 9997          # 1–16777215
+# max_secs = 15            # 1–30; a longer over is cut and the start is what comes back
 
 # OPTIONAL: Asterisk SIP/RTP bridge — parallel to Brew, not a replacement.
 # Private calls address an ISSI and stay on the radio path. Phone and PABX calls

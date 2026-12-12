@@ -5054,3 +5054,52 @@ fn test_retired_cell_releases_its_calls() {
     assert!(find_lcmc_req(&msgs, TEST_ISSI, CmcePduTypeDl::DRelease).is_some(), "calling party released");
     assert!(find_lcmc_req(&msgs, TEST_ISSI + 1, CmcePduTypeDl::DRelease).is_some(), "called party released");
 }
+
+/// A simplex call to the loopback ISSI is answered on the station. Brew is not asked.
+#[test]
+fn loopback_issi_is_answered_locally() {
+    let dltime = TdmaTime { h: 0, m: 1, f: 1, t: 1 };
+    let mut test = ComponentTest::new(StackMode::Bs, Some(dltime));
+    test.populate_entities(
+        vec![TetraEntity::Cmce],
+        vec![TetraEntity::Mle, TetraEntity::Umac, TetraEntity::Brew],
+    );
+    let mut cfg = (*test.config.config()).clone();
+    cfg.loopback.enabled = true;
+    cfg.loopback.issi = 9997;
+    cfg.loopback.max_secs = 15;
+    test.config.replace_config(cfg).unwrap();
+
+    test.submit_message(build_u_setup_p2p_msg(3_000_001, 9997));
+    test.run_stack(Some(1));
+    let msgs = test.dump_sinks();
+    assert!(
+        msgs.iter().any(|m| matches!(&m.msg, SapMsgInner::CmceCallControl(CallControl::LoopbackArm { .. }))),
+        "UMAC is armed to record"
+    );
+    assert!(
+        !msgs.iter().any(|m| matches!(&m.msg, SapMsgInner::CmceCallControl(CallControl::NetworkCircuitSetupRequest { .. }))),
+        "the call does not leave for Brew"
+    );
+    assert!(find_lcmc_req(&msgs, 3_000_001, CmcePduTypeDl::DConnect).is_some(), "the caller is connected");
+}
+
+/// An unregistered ISSI that is not the loopback identity is not answered here.
+#[test]
+fn another_unregistered_issi_is_not_a_loopback() {
+    let dltime = TdmaTime { h: 0, m: 1, f: 1, t: 1 };
+    let mut test = ComponentTest::new(StackMode::Bs, Some(dltime));
+    test.populate_entities(
+        vec![TetraEntity::Cmce],
+        vec![TetraEntity::Mle, TetraEntity::Umac, TetraEntity::Brew],
+    );
+    let mut cfg = (*test.config.config()).clone();
+    cfg.loopback.enabled = true;
+    cfg.loopback.issi = 9997;
+    test.config.replace_config(cfg).unwrap();
+
+    test.submit_message(build_u_setup_p2p_msg(3_000_001, 2_000_002));
+    test.run_stack(Some(1));
+    let msgs = test.dump_sinks();
+    assert!(!msgs.iter().any(|m| matches!(&m.msg, SapMsgInner::CmceCallControl(CallControl::LoopbackArm { .. }))));
+}

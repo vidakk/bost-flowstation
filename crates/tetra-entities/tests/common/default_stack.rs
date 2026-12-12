@@ -1,5 +1,5 @@
 use tetra_config::bluestation::{
-    CfgAprsWx, CfgAsterisk, CfgCellInfo, CfgDapnet, CfgEmergency, CfgGeoalarm, CfgHealth, CfgMultiNetwork, CfgNetInfo, CfgPhyIo, CfgRecovery, CfgSecurity,
+    CfgAprsWx, CfgAsterisk, CfgCellInfo, CfgDapnet, CfgEmergency, CfgGeoalarm, CfgHealth, CfgLoopback, CfgMultiNetwork, CfgNetInfo, CfgPhyIo, CfgRecovery, CfgSecurity,
     CfgSnomNotify, CfgTpg2200Action, CfgWxService, PhyBackend, StackConfig, StackMode,
 };
 use tetra_core::{freqs::FreqInfo, ranges::SortedDisjointSsiRanges};
@@ -46,6 +46,7 @@ pub fn default_test_config_bs() -> StackConfig {
         health: CfgHealth::default(),
         emergency: CfgEmergency::default(),
         multi_network: CfgMultiNetwork::default(),
+        loopback: CfgLoopback::default(),
     }
 }
 

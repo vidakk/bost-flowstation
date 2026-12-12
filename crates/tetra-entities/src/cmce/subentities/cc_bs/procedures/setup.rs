@@ -623,6 +623,21 @@ impl CcBsSubentity {
             return;
         }
 
+        // Loopback ISSI: answer here, record the over, play it back. A radio that is actually
+        // registered at this ISSI keeps the call.
+        let loopback = self.config.config().loopback.clone();
+        if loopback.enabled && called_ssi == loopback.issi {
+            if self.is_locally_registered_issi(called_ssi) {
+                tracing::warn!(
+                    "CMCE: loopback ISSI {} is registered; the call goes to that radio",
+                    called_ssi
+                );
+            } else {
+                self.fsm_on_u_setup_loopback(queue, message, pdu, calling_party, called_addr, loopback.max_secs);
+                return;
+            }
+        }
+
         if !self.is_locally_registered_issi(called_addr.ssi) {
             tracing::info!(
                 "CMCE: called ISSI {} not registered locally (known registry ISSIs={:?}), routing U-SETUP over Brew",
@@ -838,6 +853,8 @@ impl CcBsSubentity {
                 ambience: false,
                 restoring_cross_cell: false,
                 handoff_hold: None,
+                loopback: false,
+                loopback_playing: false,
             },
         ) {
             match err {
@@ -1139,6 +1156,8 @@ impl CcBsSubentity {
                 ambience: false,
                 restoring_cross_cell: false,
                 handoff_hold: None,
+                loopback: false,
+                loopback_playing: false,
             },
         ) {
             match err {
@@ -1174,5 +1193,226 @@ impl CcBsSubentity {
                 | IndividualTransitionError::ConnectRequestAlreadySent(_) => {}
             }
         }
+    }
+
+    /// Simplex private call to the configured loopback ISSI. One traffic channel, D-CONNECT to
+    /// the caller with the floor, no alert to a second radio, and nothing sent to Brew.
+    fn fsm_on_u_setup_loopback(
+        &mut self,
+        queue: &mut MessageQueue,
+        message: &SapMsg,
+        pdu: &USetup,
+        calling_party: TetraAddress,
+        called_addr: TetraAddress,
+        max_secs: u16,
+    ) {
+        if pdu.simplex_duplex_selection {
+            self.reject_setup_request(
+                queue,
+                message,
+                calling_party,
+                DisconnectCause::RequestedServiceNotAvailable,
+                "loopback is simplex only",
+            );
+            return;
+        }
+        if self.individual_calls.values().any(|c| c.loopback) {
+            self.reject_setup_request(
+                queue,
+                message,
+                calling_party,
+                DisconnectCause::CongestionInInfrastructure,
+                "loopback already in use",
+            );
+            return;
+        }
+
+        let SapMsgInner::LcmcMleUnitdataInd(prim) = &message.msg else {
+            return;
+        };
+        let handle = prim.handle;
+        let link_id = prim.link_id;
+        let endpoint_id = prim.endpoint_id;
+
+        self.ensure_timeslots_for_priority(queue, 1, pdu.call_priority);
+        let circuit = {
+            let mut state = self.config.state_write();
+            match self.circuits.allocate_circuit_with_allocator(
+                Direction::Both,
+                pdu.basic_service_information.communication_type,
+                false,
+                &mut state.timeslot_alloc,
+                TimeslotOwner::Cmce,
+            ) {
+                Ok(circuit) => circuit.clone(),
+                Err(e) => {
+                    drop(state);
+                    tracing::info!("CMCE: loopback setup from ISSI {} has no traffic channel: {:?}", calling_party.ssi, e);
+                    self.reject_setup_request(
+                        queue,
+                        message,
+                        calling_party,
+                        DisconnectCause::CongestionInInfrastructure,
+                        "failed to allocate loopback circuit",
+                    );
+                    return;
+                }
+            }
+        };
+
+        let carrier = circuit.carrier_num;
+        let ts = circuit.ts;
+        let usage = circuit.usage;
+        let call_id = circuit.call_id;
+        tracing::info!(
+            "CMCE: loopback call from ISSI {} to ISSI {} call_id={} carrier={} ts={}",
+            calling_party.ssi,
+            called_addr.ssi,
+            call_id,
+            carrier,
+            ts
+        );
+
+        self.send_d_call_proceeding(queue, message, pdu, call_id, CallTimeoutSetupPhase::T60s, pdu.hook_method_selection);
+
+        if let Err(err) = self.fsm_individual_create_setup_call(
+            call_id,
+            IndividualCall {
+                calling_addr: calling_party,
+                called_addr,
+                calling_handle: handle,
+                calling_link_id: link_id,
+                calling_endpoint_id: endpoint_id,
+                called_handle: None,
+                called_link_id: None,
+                called_endpoint_id: None,
+                calling_carrier_num: carrier,
+                calling_ts: ts,
+                called_carrier_num: carrier,
+                called_ts: ts,
+                calling_usage: usage,
+                called_usage: usage,
+                simplex_duplex: false,
+                priority: pdu.call_priority,
+                state: IndividualCallState::CallSetupPending,
+                formal_state: CcFormalState::Idle.after(CcFormalEvent::SetupRequest),
+                setup_timer_started: Some(self.dltime),
+                setup_timeout: Some(CallTimeoutSetupPhase::T60s),
+                active_timer_started: None,
+                call_timeout: Self::p2p_call_timeout(false),
+                // No air signalling and no Brew release for the fake called party.
+                called_over_brew: true,
+                calling_over_brew: false,
+                network_entity: TetraEntity::Brew,
+                brew_uuid: None,
+                network_call: None,
+                connect_request_sent: false,
+                floor_holder: None,
+                queued_tx_demand: None,
+                ambience: false,
+                restoring_cross_cell: false,
+                handoff_hold: None,
+                loopback: true,
+                loopback_playing: false,
+            },
+        ) {
+            tracing::warn!("CMCE: loopback call_id={} was not created: {:?}", call_id, err);
+            let _ = self.circuits.close_circuit_slot(Direction::Both, carrier, ts);
+            let _ = self.config.state_write().timeslot_alloc.release_slot(
+                TimeslotOwner::Cmce,
+                CarrierSlot { carrier_num: carrier, ts },
+            );
+            self.reject_setup_request(
+                queue,
+                message,
+                calling_party,
+                DisconnectCause::CongestionInInfrastructure,
+                "loopback call was not created",
+            );
+            return;
+        }
+
+        let open = CmceCircuit {
+            ts_created: self.dltime,
+            direction: Direction::Both,
+            ts,
+            carrier_num: carrier,
+            call_id,
+            usage,
+            circuit_mode: pdu.basic_service_information.circuit_mode_type,
+            comm_type: pdu.basic_service_information.communication_type,
+            simplex_duplex: false,
+            speech_service: pdu.basic_service_information.speech_service,
+            etee_encrypted: pdu.basic_service_information.encryption_flag,
+        };
+        // SwMI: the live same-slot copy stays off. UMAC records the uplink instead.
+        Self::signal_umac_circuit_open(queue, &open, self.dltime, None, None, CircuitDlMediaSource::SwMI);
+
+        let mut timeslots = [false; 4];
+        timeslots[ts as usize - 1] = true;
+        let chan_alloc = CmceChanAllocReq {
+            usage: Some(usage),
+            alloc_type: ChanAllocType::Replace,
+            carrier: Some(carrier),
+            timeslots,
+            ul_dl_assigned: UlDlAssignment::Ul,
+            cell_change: false,
+        };
+        let d_connect = DConnect {
+            call_identifier: call_id,
+            call_time_out: Self::p2p_call_timeout(false),
+            hook_method_selection: pdu.hook_method_selection,
+            simplex_duplex_selection: false,
+            transmission_grant: TransmissionGrant::Granted,
+            transmission_request_permission: false,
+            call_ownership: true,
+            call_priority: None,
+            basic_service_information: None,
+            temporary_address: None,
+            notification_indicator: None,
+            facility: None,
+            proprietary: None,
+        };
+        let mut connect_sdu = BitBuffer::new_autoexpand(30);
+        d_connect.to_bitbuf(&mut connect_sdu).expect("Failed to serialize DConnect");
+        connect_sdu.seek(0);
+        queue.push_back(SapMsg {
+            sap: Sap::LcmcSap,
+            src: TetraEntity::Cmce,
+            dest: TetraEntity::Mle,
+            msg: SapMsgInner::LcmcMleUnitdataReq(LcmcMleUnitdataReq {
+                sdu: connect_sdu,
+                handle,
+                endpoint_id,
+                link_id,
+                layer2service: Layer2Service::Unacknowledged,
+                pdu_prio: 0,
+                layer2_qos: 0,
+                stealing_permission: true,
+                stealing_repeats_flag: true,
+                chan_alloc: Some(chan_alloc.clone()),
+                main_address: calling_party,
+                tx_reporter: None,
+            }),
+        });
+        let mut connect_sdu = BitBuffer::new_autoexpand(30);
+        d_connect.to_bitbuf(&mut connect_sdu).expect("Failed to serialize DConnect");
+        connect_sdu.seek(0);
+        queue.push_back(Self::build_sapmsg(connect_sdu, Some(chan_alloc), self.dltime, calling_party, None));
+
+        if self.fsm_individual_transition_to_active(call_id).is_err() {
+            tracing::warn!("CMCE: loopback call_id={} did not become active", call_id);
+            self.release_individual_call(queue, call_id, DisconnectCause::SwmiRequestedDisconnection);
+            return;
+        }
+        if let Some(call) = self.individual_calls.get_mut(&call_id) {
+            call.grant_floor(calling_party);
+        }
+        let max_frames = (max_secs as u32).saturating_mul(17).min(u16::MAX as u32) as u16;
+        Self::push_control(
+            queue,
+            TetraEntity::Umac,
+            CallControl::LoopbackArm { carrier_num: carrier, ts, max_frames },
+        );
     }
 }

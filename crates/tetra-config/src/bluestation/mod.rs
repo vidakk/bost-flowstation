@@ -34,6 +34,9 @@ pub use sec_lst_dispatch::*;
 pub mod sec_asterisk;
 pub use sec_asterisk::*;
 
+pub mod sec_loopback;
+pub use sec_loopback::*;
+
 pub mod sec_dapnet;
 pub use sec_dapnet::*;
 

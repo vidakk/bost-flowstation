@@ -4627,7 +4627,26 @@ fn handle_connection(
     } else if req_line.contains("GET /api/asterisk/status") {
         let mut s = stream;
         drain_http_headers(&mut s);
-        serve_asterisk_status(s, &shared_config);
+        serve_asterisk_status(s, &shared_config, &config_path);
+    } else if req_line.contains("POST /api/asterisk/settings") {
+        let (inner, body_str) = read_post_body(stream);
+        serve_feature_post(inner, &shared_config, &config_path, &body_str, crate::net_dashboard::station_features::save_asterisk);
+    } else if req_line.contains("GET /api/loopback") {
+        let mut s = stream;
+        drain_http_headers(&mut s);
+        let body = crate::net_dashboard::station_features::loopback_json(&config_path, &shared_config);
+        http_json_response(s, 200, &body.to_string());
+    } else if req_line.contains("POST /api/loopback") {
+        let (inner, body_str) = read_post_body(stream);
+        serve_feature_post(inner, &shared_config, &config_path, &body_str, crate::net_dashboard::station_features::save_loopback);
+    } else if req_line.contains("GET /api/wap") {
+        let mut s = stream;
+        drain_http_headers(&mut s);
+        let body = crate::net_dashboard::station_features::wap_json(&config_path, &shared_config);
+        http_json_response(s, 200, &body.to_string());
+    } else if req_line.contains("POST /api/wap") {
+        let (inner, body_str) = read_post_body(stream);
+        serve_feature_post(inner, &shared_config, &config_path, &body_str, crate::net_dashboard::station_features::save_wap);
     } else if req_line.contains("GET /api/snom-notify") {
         let mut s = stream;
         drain_http_headers(&mut s);
@@ -9206,8 +9225,26 @@ fn serve_tpg2200_action_url(
     http_response(stream, 200, &format!("OK incident={incident}"));
 }
 
+fn serve_feature_post(
+    stream: PrefixedConn,
+    shared: &Option<tetra_config::bluestation::SharedConfig>,
+    config_path: &str,
+    body: &str,
+    save: fn(&str, &str) -> Result<(), String>,
+) {
+    if let Err(e) = save(config_path, body) {
+        http_json_response(stream, 400, &serde_json::json!({ "ok": false, "error": e }).to_string());
+        return;
+    }
+    let mut applied = reload_saved_config(config_path, shared);
+    if let Some(obj) = applied.as_object_mut() {
+        obj.insert("ok".to_string(), serde_json::Value::Bool(true));
+    }
+    http_json_response(stream, 200, &applied.to_string());
+}
+
 /// GET /api/asterisk/status — return Asterisk SIP/RTP config + runtime status.
-fn serve_asterisk_status(stream: PrefixedConn, shared_config: &Option<tetra_config::bluestation::SharedConfig>) {
+fn serve_asterisk_status(stream: PrefixedConn, shared_config: &Option<tetra_config::bluestation::SharedConfig>, config_path: &str) {
     let body = match shared_config {
         Some(cfg) => {
             let c = cfg.config();
@@ -9240,10 +9277,16 @@ fn serve_asterisk_status(stream: PrefixedConn, shared_config: &Option<tetra_conf
                     "last_rx": runtime.last_rx,
                     "last_tx": runtime.last_tx,
                     "last_error": runtime.last_error,
-                }
+                },
+                "codec_linked": cfg!(feature = "asterisk"),
+                "bridge_running": crate::config_reload::ASTERISK_RUNNING.load(std::sync::atomic::Ordering::Relaxed),
+                "saved": crate::net_dashboard::station_features::asterisk_saved(config_path, shared_config),
             })
         }
         None => serde_json::json!({
+            "codec_linked": cfg!(feature = "asterisk"),
+            "bridge_running": false,
+            "saved": { "present": false },
             "config": { "configured": false, "enabled": false },
             "runtime": {
                 "configured": false,

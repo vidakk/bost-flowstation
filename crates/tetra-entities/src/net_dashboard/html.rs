@@ -5339,6 +5339,28 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
 
       <div class="card">
         <div class="card-head">
+          <div class="card-title" data-i18n="ast_settings">Phone gateway</div>
+          <div class="card-actions">
+            <button class="btn btn-primary" onclick="saveAsterisk()"><span class="btn-icon" data-icon="save"></span><span data-i18n="save">Save</span></button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div style="color:var(--muted);font-size:12px;margin-bottom:12px" data-i18n="ast_dial_help">16777184 and 16777185 go out as P plus the digits. 16777186 goes out as the digits themselves. The prefix is applied first.</div>
+          <label class="sw-row"><span data-i18n="ast_enable">Enable</span><span class="sw"><input type="checkbox" id="ast-edit-enabled"><i></i></span></label>
+          <div class="field"><span class="field-label" data-i18n="ast_host">Asterisk host</span><span class="field-control"><input id="ast-edit-host" class="form-input" style="width:220px"></span></div>
+          <div class="field"><span class="field-label" data-i18n="ast_port">SIP port</span><span class="field-control"><input id="ast-edit-port" class="form-input" type="number" min="1" max="65535" style="width:120px"></span></div>
+          <div class="field"><span class="field-label" data-i18n="ast_user">SIP user</span><span class="field-control"><input id="ast-edit-user" class="form-input" style="width:180px"></span></div>
+          <div class="field"><span class="field-label" data-i18n="ast_password">Password</span><span class="field-control"><input id="ast-edit-password" class="form-input" type="password" style="width:180px" placeholder="empty keeps the saved one"></span></div>
+          <div class="field"><span class="field-label" data-i18n="ast_prefix">Outbound prefix</span><span class="field-control"><input id="ast-edit-prefix" class="form-input" style="width:120px"></span></div>
+          <label class="sw-row"><span data-i18n="ast_strip">Strip prefix</span><span class="sw"><input type="checkbox" id="ast-edit-strip"><i></i></span></label>
+          <div class="field"><span class="field-label" data-i18n="ast_service_numbers">Service numbers</span><span class="field-control"><input id="ast-edit-numbers" class="form-input" style="width:280px" placeholder="100, 200"></span></div>
+          <div class="config-msg" id="ast-edit-msg"></div>
+          <div style="color:var(--muted);font-size:12px;margin-top:8px" id="ast-edit-note"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
           <div class="card-title">Snom SIP NOTIFY</div>
           <div class="card-actions">
             <button class="btn btn-sm" onclick="loadSnomNotify()"><span class="btn-icon" data-icon="restart"></span><span data-i18n="refresh">Refresh</span></button>
@@ -6407,6 +6429,38 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
             </div>
           </div>
           <div class="config-msg" id="wx-msg"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title" data-i18n="loopback_title">Loopback ISSI</div>
+          <div class="card-actions">
+            <button class="btn btn-primary" onclick="saveLoopback()"><span class="btn-icon" data-icon="save"></span><span data-i18n="save">Save</span></button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div style="color:var(--muted);font-size:12px;margin-bottom:12px" data-i18n="loopback_help">A simplex private call to this ISSI is recorded and played back on the same channel. It does not leave the station.</div>
+          <label class="sw-row"><span data-i18n="ast_enable">Enable</span><span class="sw"><input type="checkbox" id="loopback-enabled"><i></i></span></label>
+          <div class="field"><span class="field-label" data-i18n="loopback_issi">ISSI</span><span class="field-control"><input id="loopback-issi" class="form-input" type="number" min="1" max="16777215" style="width:160px"></span></div>
+          <div class="field"><span class="field-label" data-i18n="loopback_secs">Max seconds</span><span class="field-control"><input id="loopback-secs" class="form-input" type="number" min="1" max="30" style="width:100px"></span></div>
+          <div class="config-msg" id="loopback-msg"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title" data-i18n="wap_title">WAP addresses</div>
+          <div class="card-actions">
+            <button class="btn btn-primary" onclick="saveWap()"><span class="btn-icon" data-icon="save"></span><span data-i18n="save">Save</span></button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div style="color:var(--muted);font-size:12px;margin-bottom:12px" data-i18n="wap_help">The station address, and the range lent to radios that ask for a dynamic address. The same radio keeps its address until it disconnects or the standby timer runs out.</div>
+          <label class="sw-row"><span data-i18n="ast_enable">Enable</span><span class="sw"><input type="checkbox" id="wap-enabled"><i></i></span></label>
+          <div class="field"><span class="field-label" data-i18n="wap_address">Station address</span><span class="field-control"><input id="wap-address" class="form-input" style="width:160px"></span></div>
+          <div class="field"><span class="field-label" data-i18n="wap_pool_start">First address</span><span class="field-control"><input id="wap-pool-start" class="form-input" style="width:160px"></span></div>
+          <div class="field"><span class="field-label" data-i18n="wap_pool_size">Pool size</span><span class="field-control"><input id="wap-pool-size" class="form-input" type="number" min="1" max="64" style="width:100px"></span></div>
+          <div class="config-msg" id="wap-msg"></div>
         </div>
       </div>
 
@@ -8463,6 +8517,16 @@ const LANGS={
     asterisk_title:'Asterisk SIP',ast_configured:'Configured',ast_register:'REGISTER',ast_sip_listen:'SIP listen',
     ast_remote:'Remote Asterisk',ast_rtp:'RTP ports',ast_codec:'Codec',ast_last_rx:'Last RX',
     ast_last_tx:'Last TX',ast_last_error:'Last error',
+    ast_settings:'Phone gateway',ast_enable:'Enable',ast_host:'Asterisk host',ast_port:'SIP port',ast_user:'SIP user',
+    ast_password:'Password',ast_prefix:'Outbound prefix',ast_strip:'Strip prefix',ast_service_numbers:'Service numbers',
+    ast_dial_help:'16777184 and 16777185 go out as P plus the digits. 16777186 goes out as the digits themselves. The prefix is applied first.',
+    ast_restart_needed:'Saved. Restart the station to start the bridge.',
+    ast_no_codec:'This build has no codec linked. The settings can be saved; the bridge starts when the service is built with it.',
+    ast_saved:'Saved.',
+    loopback_title:'Loopback ISSI',loopback_help:'A simplex private call to this ISSI is recorded and played back on the same channel. It does not leave the station.',
+    loopback_issi:'ISSI',loopback_secs:'Max seconds',
+    wap_title:'WAP addresses',wap_help:'The station address, and the range lent to radios that ask for a dynamic address. The same radio keeps its address until it disconnects or the standby timer runs out.',
+    wap_address:'Station address',wap_pool_start:'First address',wap_pool_size:'Pool size',
     dapnet_title:'DAPNET',dapnet_log:'DAPNET Log',dapnet_routing:'Routing',dapnet_send:'Send DAPNET Message',dapnet_saved:'✓ Saved',
     terminals:'Radios',registered:'registered',
     active_calls:'Active Calls',circuits:'circuits in use',
@@ -9155,6 +9219,16 @@ const LANGS={
     sys_bts:'BTS-Verbindung',
   },
   es:{
+    ast_settings:'Pasarela telefónica',ast_enable:'Activar',ast_host:'Host de Asterisk',ast_port:'Puerto SIP',ast_user:'Usuario SIP',
+    ast_password:'Contraseña',ast_prefix:'Prefijo de salida',ast_strip:'Quitar el prefijo',ast_service_numbers:'Números de servicio',
+    ast_dial_help:'16777184 y 16777185 salen como P más los dígitos. 16777186 sale como los dígitos. El prefijo se aplica antes.',
+    ast_restart_needed:'Guardado. Hay que reiniciar la estación para arrancar el puente.',
+    ast_no_codec:'Este binario no incluye el códec. La configuración se puede guardar; el puente arranca cuando el servicio se compile con él.',
+    ast_saved:'Guardado.',
+    loopback_title:'ISSI de retorno',loopback_help:'Una llamada privada simplex a este ISSI se graba y se reproduce en el mismo canal. No sale de la estación.',
+    loopback_issi:'ISSI',loopback_secs:'Segundos máximos',
+    wap_title:'Direcciones WAP',wap_help:'La dirección de la estación y el rango que se presta a las radios que piden una dirección dinámica. La misma radio conserva la suya hasta que cuelga o vence el temporizador de espera.',
+    wap_address:'Dirección de la estación',wap_pool_start:'Primera dirección',wap_pool_size:'Tamaño del rango',
     tg_cat_system_ip:'Info IP del sistema',tg_cat_system_ip_hint:'Tras arrancar y cuando cambia una dirección: nombre de host, LAN, WAN y Wi-Fi',
     cp_title:'Los SDR y sus celdas',cp_help:'Todas las celdas de esta estación en una página: qué SDR la lleva, sus portadoras, red, área de localización y cifrado. Pulsa una celda para editarla. Las redes se crean en la tarjeta Multi Network de la página Infraestructura. Al guardar se comprueba toda la configuración y la estación se reinicia.',cp_fs:'Frecuencia de muestreo',cp_hw_edit:'Ajustes del SDR',cp_hw_hide:'Ocultar ajustes del SDR',cp_new:'nueva',cp_primary:'principal',cp_sec:'Cifrado',cp_sec_c1:'En claro (clase 1)',cp_sec_c2:'Clase 2 · TEA{ksg} · SCK {n}',cp_sec_c3:'Clase 3 · TEA{ksg}',cp_sec_station:'[security] de la estación',cp_sec_own:'ajustes propios',cp_sec_inherit:'como la celda 0',cp_unsaved:'Cambiado, aún sin guardar.',cp_ck_title:'Comprobación',cp_ck_mixed:'Red {net}: {cells} usan clases de seguridad distintas. Las celdas de una red comparten la clase: ponlas en redes distintas o dales la misma clase.',cp_ck_sc3:'Red {net}: la clase 3 necesita su celda sola en la red ({cells}). Ponla en su propia red o elige la clase 1 o 2.',cp_ck_net:'Red {net}: {cells} usan todas la clase {c} (las claves pueden variar por celda).',cp_ck_alone:'Red {net}: {cells}, clase {c}.',cp_ck_la:'Red {net}: {cells} tienen áreas de localización distintas, así que los terminales se registran en cada cambio entre ellas (TS 100 392-2 cláusula 18.3.4.7.1a).',cp_ck_unused:'La red {net} no la usa ninguna celda: se guarda en la configuración, inactiva (sin enlace Brew).',cp_ck_fits:'Toda la configuración pasa la comprobación y todas las portadoras caben en su SDR.',cp_station_title:'Para toda la estación (no por celda)',cp_st_sec:'Claves de abonado, E2EE, límites de registro',cp_st_infra:'Redes, enlaces Brew, Multi Network, valores de reselección',cp_st_cfg:'Plan de banda, potencia TX, funciones Brew, temporizadores',cp_t_radio:'Radio',cp_t_net:'Red y área',cp_t_sec:'Cifrado y acceso',cp_t_nb:'Vecinas',cp_f_sdr:'SDR',cp_f_second:'2.ª portadora (opcional)',cp_f_la:'Área de localización (vacío = como la celda 0)',cp_net_as_primary:'como la celda 0 ({net})',cp_unused:'sin usar',cp_net_hint:'MCC/MNC de la red; una red por celda (TS 100 392-2 tabla 18.17). Las redes que ninguna celda usa se guardan en la configuración pero quedan inactivas (sin enlace Brew) hasta que una celda las elige.',cp_net_single:'Esta estación tiene una red. Más redes se añaden en la tarjeta Multi Network de la página Infraestructura.',cp_la_hint:'Misma área de localización en todas las celdas: los terminales cambian de celda sin registrarse. Área propia por celda: se registran en cada cambio y la estación y el servidor conocen siempre la celda exacta (TS 100 392-2 cláusula 18.3.4.7.1a).',cp_sec_primary:'La celda 0 usa los ajustes [security] de la estación. Claves de abonado y E2EE siguen en la página Seguridad.',cp_nb_hint:'La misma lista de vecinas que en la página Infraestructura; se guarda aparte (Guardar vecinas). Los valores de reselección siguen en la página Infraestructura.',cp_nb_new:'Guarda primero la celda nueva; después se pueden editar aquí sus vecinas.',cp_nb_save:'Guardar vecinas',cp_apply:'Aplicar',cp_need_carrier:'Hace falta una portadora principal.',cp_carrier_busy:'La portadora {c} ya la usa otra celda.',cp_freqs_hint:'Las frecuencias salen del plan de banda; tras la comprobación aparecen en la tarjeta de la celda.',cp_open:'Abrir la página Celdas',cp_infra_cells_help:'Las celdas se añaden, mueven y editan en la página Celdas (portadoras, red, área de localización, cifrado, vecinas).',cp_cfg_moved:'Código de color, área de localización y segunda portadora de cada celda se ajustan en la página Celdas. El plan de banda y las frecuencias TX/RX de la celda 0 siguen aquí.',cp_sec_moved:'El cifrado y el acceso de cada celda, también la celda 0, se ajustan en la página Celdas. Esta tarjeta edita el [security] de la estación: lo usan la celda 0 y toda celda sin ajustes propios.',
     home_mc_dc:'MultiCell / DualCarrier',home_mc_cells:'{n} celdas',rf_sdrs_cells:'{s} SDR · {c} celdas',rf_sdrs_title:'SDR',rf_sdr_tab:'SDR #{n} (Celda {cells})',cp_on:'Encendido',cp_off:'Apagado',cp_off_title:'Apagados',cp_off_sdr:'SDR (apagado)',cp_onoff_h:'Apaga o enciende este SDR con sus celdas. Se aplica al momento sin reiniciar: solo se cierra o abre este SDR, la estación y sus otras celdas siguen funcionando.',cp_onoff_dirty:'Guarda o recarga la página primero: hay cambios sin guardar.',cp_off_confirm:'¿Apagar la(s) celda(s) {cells}? Las llamadas en ellas terminan y sus {n} radio(s) pasan a otra celda o se registran de nuevo. Solo se cierra este SDR; todo lo demás sigue funcionando. Los ajustes se conservan.',cp_on_confirm:'¿Encender de nuevo la(s) celda(s) {cells}? Solo se abre este SDR; todo lo demás sigue funcionando.',cp_onoff_restart:'Esto no se puede aplicar en marcha y requiere reiniciar la estación: {why}. ¿Reiniciar ahora?',sdrs:'Celdas',sdr_title:'Los SDR y sus celdas',sdr_help:'Elige para cada SDR cómo funciona: una celda, una celda en dos portadoras (multiportadora, una sola identidad) o varias celdas (multicelda, cada una con su código de color, área de localización y red). Se pueden combinar SDR en modos distintos. Las frecuencias centrales se calculan a partir de las portadoras. Al guardar se comprueba toda la configuración y la estación se reinicia.',sdr_save:'Guardar y aplicar',sdr_add_sdr:'Añadir SDR',sdr_remove_sdr:'Quitar SDR',sdr_scan_found:'{n} SDR encontrados',sdr_mode_single:'Una celda',sdr_mode_single_h:'una portadora',sdr_mode_mc:'Multiportadora',sdr_mode_mc_h:'una celda en dos portadoras',sdr_mode_cells:'Multicelda',sdr_mode_cells_h:'varias celdas, cada una con su identidad',sdr_device:'Dispositivo',sdr_rate:'Frecuencia de muestreo (MHz)',sdr_ppm:'Corrección de frecuencia (ppm)',sdr_rx_ant:'Antena RX',sdr_tx_ant:'Antena TX',sdr_rx_gains:'Ganancias RX (nombre=dB, …)',sdr_tx_gains:'Ganancias TX (nombre=dB, …)',sdr_th_cell:'Celda',sdr_th_main:'Portadora principal',sdr_th_second:'2.ª portadora',sdr_th_move:'Mover a',sdr_second_none:'ninguna',sdr_la_inherit:'como la celda 0',sdr_cell_primary:'Celda 0 (principal)',sdr_cell_new:'Celda nueva',sdr_n:'SDR {n}',sdr_has_primary:'celda principal',sdr_confirm_drop:'¿Dejar solo una celda en este SDR? Al guardar se quitarán {n} celda(s).',sdr_max_cells:'Como máximo {n} celdas por estación.',sdr_problem:'Aún sin guardar: {e}',sdr_centres:'{n} portadoras · centro TX {tx} MHz · centro RX {rx} MHz',sdr_centre_single:'una portadora, el SDR se sintoniza en ella',sdr_fits:'cabe',sdr_not_ok:'ver el mensaje de arriba',sdr_confirm_save:'¿Guardar los SDR y las celdas? Lo que puede cambiar en marcha se aplica al momento (una celda con nuevo código de color, red o portadora se reconstruye y sus radios se registran de nuevo); lo demás reinicia la estación.',
@@ -12677,7 +12751,7 @@ function showPage(name,el){
   if(name==='dapnet'){loadDapnet();loadDapnetLog();}
   if(name==='geoalarm'){loadGeoalarm();}
   if(name==='setup'){refreshSetupPage();}
-  if(name==='config'){loadConfig();loadVisualConfig();loadSdsCommands();loadWx();}
+  if(name==='config'){loadConfig();loadVisualConfig();loadSdsCommands();loadWx();loadLoopback();loadWap();}
   if(name==='security'){loadSecurity();}
   if(name==='telegram'){loadTelegram();}
   if(name==='roaming'){loadRoaming();}
@@ -16742,6 +16816,100 @@ function renderAsteriskStatus(){
     if(cc){cc.classList.remove('is-ok','is-danger','is-idle');cc.classList.add((c.configured||rt.configured)?'is-ok':'is-idle');}
     const rc=document.getElementById('ast-register-card');
     if(rc){rc.classList.remove('is-ok','is-warn','is-danger','is-idle');rc.classList.add(registered?'is-ok':enabled?'is-warn':'is-idle');}
+    fillAsteriskEditor(d);
+}
+let astFormFilled=false;
+function fillAsteriskEditor(d){
+  if(astFormFilled)return;
+  const s=d.saved||{};
+  const setv=(id,v)=>{const el=document.getElementById(id);if(el&&v!=null)el.value=v;};
+  const en=document.getElementById('ast-edit-enabled');
+  if(en)en.checked=!!s.enabled;
+  setv('ast-edit-host', s.remote_host||'');
+  setv('ast-edit-port', s.remote_port||5060);
+  setv('ast-edit-user', s.local_user||'');
+  setv('ast-edit-prefix', s.outbound_prefix||'');
+  setv('ast-edit-numbers', s.service_numbers||'');
+  const strip=document.getElementById('ast-edit-strip');
+  if(strip)strip.checked=!!s.strip_outbound_prefix;
+  const note=document.getElementById('ast-edit-note');
+  if(note){
+    const bits=[];
+    if(!d.codec_linked)bits.push(t('ast_no_codec'));
+    if(s.enabled&&!d.bridge_running)bits.push(t('ast_restart_needed'));
+    note.textContent=bits.join(' ');
+  }
+  astFormFilled=true;
+}
+async function saveAsterisk(){
+  const msg=document.getElementById('ast-edit-msg');
+  const body={
+    enabled:!!(document.getElementById('ast-edit-enabled')||{}).checked,
+    remote_host:(document.getElementById('ast-edit-host')||{}).value||'',
+    remote_port:parseInt((document.getElementById('ast-edit-port')||{}).value,10)||0,
+    local_user:(document.getElementById('ast-edit-user')||{}).value||'',
+    password:(document.getElementById('ast-edit-password')||{}).value||'',
+    outbound_prefix:(document.getElementById('ast-edit-prefix')||{}).value||'',
+    strip_outbound_prefix:!!(document.getElementById('ast-edit-strip')||{}).checked,
+    service_numbers:(document.getElementById('ast-edit-numbers')||{}).value||''
+  };
+  try{
+    const r=await fetch('/api/asterisk/settings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json();
+    if(!r.ok||j.error){if(msg)msg.textContent=j.error||t('save_fail');return;}
+    if(msg)msg.textContent=(j.restart&&j.restart.length)?t('ast_restart_needed'):t('ast_saved');
+    const pw=document.getElementById('ast-edit-password');if(pw)pw.value='';
+  }catch(e){if(msg)msg.textContent=t('conn_error');}
+}
+async function loadLoopback(){
+  try{
+    const r=await fetch('/api/loopback');
+    if(!r.ok)return;
+    const d=await r.json();
+    const en=document.getElementById('loopback-enabled');if(en)en.checked=!!d.enabled;
+    const issi=document.getElementById('loopback-issi');if(issi)issi.value=d.issi??'';
+    const secs=document.getElementById('loopback-secs');if(secs)secs.value=d.max_secs??15;
+  }catch(e){}
+}
+async function saveLoopback(){
+  const msg=document.getElementById('loopback-msg');
+  const body={
+    enabled:!!(document.getElementById('loopback-enabled')||{}).checked,
+    issi:parseInt((document.getElementById('loopback-issi')||{}).value,10)||0,
+    max_secs:parseInt((document.getElementById('loopback-secs')||{}).value,10)||0
+  };
+  try{
+    const r=await fetch('/api/loopback',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json();
+    if(!r.ok||j.error){if(msg)msg.textContent=j.error||t('save_fail');return;}
+    if(msg)msg.textContent=(j.restart&&j.restart.length)?t('ast_restart_needed'):t('ast_saved');
+  }catch(e){if(msg)msg.textContent=t('conn_error');}
+}
+async function loadWap(){
+  try{
+    const r=await fetch('/api/wap');
+    if(!r.ok)return;
+    const d=await r.json();
+    const en=document.getElementById('wap-enabled');if(en)en.checked=!!d.enabled;
+    const a=document.getElementById('wap-address');if(a)a.value=d.address||'';
+    const s=document.getElementById('wap-pool-start');if(s)s.value=d.pool_start||'';
+    const n=document.getElementById('wap-pool-size');if(n)n.value=d.pool_size??16;
+  }catch(e){}
+}
+async function saveWap(){
+  const msg=document.getElementById('wap-msg');
+  const body={
+    enabled:!!(document.getElementById('wap-enabled')||{}).checked,
+    address:(document.getElementById('wap-address')||{}).value||'',
+    pool_start:(document.getElementById('wap-pool-start')||{}).value||'',
+    pool_size:parseInt((document.getElementById('wap-pool-size')||{}).value,10)||0
+  };
+  try{
+    const r=await fetch('/api/wap',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    const j=await r.json();
+    if(!r.ok||j.error){if(msg)msg.textContent=j.error||t('save_fail');return;}
+    if(msg)msg.textContent=(j.restart&&j.restart.length)?t('ast_restart_needed'):t('ast_saved');
+  }catch(e){if(msg)msg.textContent=t('conn_error');}
 }
 // Shared helper: drive an integration tab's hero dot + connection pill from
 // (enabled, connected) state. Calm severity language: connected=ok, enabled-but-down=warn,

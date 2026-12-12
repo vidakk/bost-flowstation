@@ -265,6 +265,8 @@ impl CcBsSubentity {
                 ambience,
                 restoring_cross_cell: false,
                 handoff_hold: None,
+                loopback: false,
+                loopback_playing: false,
             },
         ) {
             match err {
@@ -442,6 +444,8 @@ impl CcBsSubentity {
             ambience: false,
             restoring_cross_cell: true,
             handoff_hold: None,
+                loopback: false,
+                loopback_playing: false,
         };
         self.individual_calls.insert(call_id, call);
         Some(call_id)

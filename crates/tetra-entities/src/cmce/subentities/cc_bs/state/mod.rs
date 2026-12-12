@@ -477,6 +477,10 @@ pub(super) struct IndividualCall {
     /// party's leg goes on, bridged to it. Released when nothing comes within
     /// `HANDOFF_HOLD_TS`.
     pub(super) handoff_hold: Option<HandoffHold>,
+    /// Answered by the station's loopback ISSI: the over is recorded and played back here.
+    pub(super) loopback: bool,
+    /// The recording is on its way back down. A new demand while this is set is ignored.
+    pub(super) loopback_playing: bool,
 }
 
 /// See `IndividualCall::handoff_hold`.

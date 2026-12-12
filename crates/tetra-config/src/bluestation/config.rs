@@ -5,7 +5,7 @@ use tetra_core::freqs::FreqInfo;
 
 use crate::bluestation::{
     CfgAprsWx, CfgAsterisk, CfgCellInfo, CfgControl, CfgDapnet, CfgEmergency, CfgExtraCell, CfgGeoalarm, CfgHealth, CfgMultiNetwork, CfgNetInfo, CfgPhyIo, CfgRecovery,
-    CfgSecurity, CfgSnomNotify, CfgSoapySdr, CfgTpg2200Action, CfgWxService, PhyBackend, StackState, rxlev_access_min_code,
+    CfgLoopback, CfgSecurity, CfgSnomNotify, CfgSoapySdr, CfgTpg2200Action, CfgWxService, PhyBackend, StackState, rxlev_access_min_code,
 };
 
 use super::sec_brew::CfgBrew;
@@ -187,6 +187,10 @@ pub struct StackConfig {
 
     /// Multi Network: radios of other networks by migration (clause 16.4.1.1 b)). Default off.
     pub multi_network: CfgMultiNetwork,
+
+    /// Loopback ISSI: a simplex private call to this identity is recorded and played back
+    /// on the station. Default off.
+    pub loopback: CfgLoopback,
 }
 
 /// "Cell re-selection types supported" advertised for sibling cells, table 18.22: forward

@@ -98,6 +98,17 @@ impl CcBsSubentity {
             CallControl::IndividualCallHandoffRequest { issi, peer } => {
                 self.on_individual_call_handoff_request(queue, issi, peer);
             }
+            CallControl::LoopbackDone { carrier_num, ts } => {
+                let call_id = self
+                    .individual_calls
+                    .iter()
+                    .find(|(_, c)| c.loopback && c.calling_carrier_num == carrier_num && c.calling_ts == ts)
+                    .map(|(id, _)| *id);
+                if let Some(call_id) = call_id {
+                    self.release_individual_call(queue, call_id, DisconnectCause::SwmiRequestedDisconnection);
+                }
+            }
+            CallControl::LoopbackArm { .. } | CallControl::LoopbackPlay { .. } => {}
             // Brew/LST-bound late-entry signals — never ingress to CMCE.
             CallControl::NetworkCallHold { .. }
             | CallControl::GroupListenersAvailable { .. }

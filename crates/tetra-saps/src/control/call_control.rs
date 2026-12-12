@@ -304,6 +304,13 @@ pub enum CallControl {
     /// check (D-LOCATION UPDATE COMMAND). The radio may be on a sibling cell of the same location
     /// area, so the switch has those cells ask too.
     SitePresenceProbe { issi: u32 },
+    /// CMCE → UMAC: start recording uplink speech on this traffic slot. `max_frames` is the cap;
+    /// frames after it are dropped and the start of the over is what plays back.
+    LoopbackArm { carrier_num: u16, ts: u8, max_frames: u16 },
+    /// CMCE → UMAC: the caller released the floor. Play the recording, one frame per slot.
+    LoopbackPlay { carrier_num: u16, ts: u8 },
+    /// UMAC → CMCE: the recording has been sent and the downlink queue is empty.
+    LoopbackDone { carrier_num: u16, ts: u8 },
 }
 
 /// An individual call the network moved to this station with its MS (see

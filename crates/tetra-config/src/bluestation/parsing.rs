@@ -20,6 +20,7 @@ use super::sec_emergency::{CfgEmergencyDto, apply_emergency_patch};
 use super::sec_geoalarm::{CfgGeoalarmDto, apply_geoalarm_patch};
 use super::sec_health::{CfgHealthDto, apply_health_patch};
 use super::sec_lst_dispatch::{CfgLstDispatchDto, apply_lst_dispatch_patch};
+use super::sec_loopback::{CfgLoopbackDto, apply_loopback};
 use super::sec_multi_network::{CfgMultiNetworkDto, apply_multi_network_patch};
 use super::sec_networks::{CfgNetwork, DEFAULT_NETWORK, parse_networks};
 use super::sec_recovery::{CfgRecoveryDto, apply_recovery_patch};
@@ -289,7 +290,11 @@ pub fn from_toml_str(toml_str: &str) -> Result<StackConfig, Box<dyn std::error::
         health: apply_health_patch(root.health.unwrap_or_default()),
         emergency: apply_emergency_patch(root.emergency.unwrap_or_default()),
         multi_network: apply_multi_network_patch(root.multi_network.unwrap_or_default()),
+        loopback: apply_loopback(root.loopback.unwrap_or_default())?,
     };
+    if cfg.loopback.enabled && cfg.wx_service.enabled && cfg.loopback.issi == cfg.wx_service.service_issi {
+        return Err("[loopback] issi is the WX service ISSI; a real service keeps the call".into());
+    }
 
     if let Some(brew) = root.brew {
         cfg.brew = Some(apply_brew_patch(brew));
@@ -438,6 +443,7 @@ struct TomlConfigRoot {
     health: Option<CfgHealthDto>,
     emergency: Option<CfgEmergencyDto>,
     multi_network: Option<CfgMultiNetworkDto>,
+    loopback: Option<CfgLoopbackDto>,
 
     #[serde(flatten)]
     extra: HashMap<String, Value>,

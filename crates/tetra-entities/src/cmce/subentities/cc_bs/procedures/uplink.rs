@@ -514,6 +514,36 @@ impl CcBsSubentity {
                 return;
             };
 
+            if call_snapshot.loopback {
+                if call_snapshot.loopback_playing || !call_snapshot.is_floor_held_by(sender.ssi) {
+                    return;
+                }
+                // The recording plays as the other user. FloorReleased would open hangtime and
+                // silence the channel before the frames go out.
+                self.send_individual_d_tx_granted(
+                    queue,
+                    &call_snapshot,
+                    call_id,
+                    sender_party,
+                    TransmissionGrant::GrantedToOtherUser,
+                    Some(call_snapshot.called_addr.ssi),
+                    UlDlAssignment::Dl,
+                );
+                if let Some(call) = self.individual_calls.get_mut(&call_id) {
+                    call.release_floor();
+                    call.loopback_playing = true;
+                }
+                Self::push_control(
+                    queue,
+                    TetraEntity::Umac,
+                    CallControl::LoopbackPlay {
+                        carrier_num: call_snapshot.calling_carrier_num,
+                        ts: call_snapshot.calling_ts,
+                    },
+                );
+                return;
+            }
+
             if call_snapshot.floor_holder.is_some() && !call_snapshot.is_floor_held_by(sender.ssi) {
                 if let Some(call) = self.individual_calls.get_mut(&call_id)
                     && call.cancel_queued_tx_demand(sender)
@@ -639,6 +669,10 @@ impl CcBsSubentity {
 
             if !call_snapshot.is_simplex() {
                 tracing::debug!("U-TX DEMAND for duplex individual call_id={}, ignoring", call_id);
+                return;
+            }
+
+            if call_snapshot.loopback && call_snapshot.loopback_playing {
                 return;
             }
 

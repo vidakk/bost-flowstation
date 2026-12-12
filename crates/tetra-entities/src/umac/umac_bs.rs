@@ -85,6 +85,16 @@ pub struct UmacBs {
     encrypting_reported: std::collections::HashSet<u32>,
     /// Config generation the cached broadcast PDUs and cipher were built from.
     config_generation: u64,
+    /// Loopback ISSI recordings, keyed by the caller's traffic carrier and timeslot.
+    loopbacks: HashMap<(u16, u8), LoopbackSlot>,
+}
+
+/// One over captured for the loopback ISSI. Playback is paced one frame per timeslot; the
+/// downlink queue only holds four blocks and drops the oldest.
+struct LoopbackSlot {
+    frames: std::collections::VecDeque<Vec<u8>>,
+    max_frames: usize,
+    playing: bool,
 }
 
 /// Watch UL while hangtime is held so CMCE can defer network talk-permit.
@@ -164,6 +174,7 @@ impl UmacBs {
             telemetry,
             encrypting_reported: std::collections::HashSet::new(),
             config_generation,
+            loopbacks: HashMap::new(),
         }
     }
 
@@ -2249,6 +2260,12 @@ impl UmacBs {
                     });
                 }
 
+                // Loopback ISSI: keep the packed frames and do not copy them to Brew, Asterisk, or
+                // the live same-slot loopback. While the recording plays, leftover uplink is dropped.
+                if self.capture_loopback(carrier_num, ts, &data) {
+                    return;
+                }
+
                 // Forward UL voice to the Brew slot: real Brew, LST Dispatch, or the site switch of
                 // a linked multi-cell network (which copies it to the other cells).
                 let brew_slot_active = self.config.config().brew.is_some()
@@ -2508,6 +2525,7 @@ impl UmacBs {
             }
         };
 
+        self.loopbacks.remove(&(carrier_num, ts));
         if (2..=4).contains(&ts) {
             let pending = self.pending_circuit_closes.entry((carrier_num, ts)).or_default();
             match dir {
@@ -2847,6 +2865,7 @@ impl UmacBs {
                 self.hangtime_ul_watch.remove(&(carrier_num, ts));
             }
             CallControl::CallEnded { carrier_num, ts, .. } => {
+                self.loopbacks.remove(&(carrier_num, ts));
                 // A call released out of its hangtime keeps the channel in signalling mode until
                 // the deferred close has run: the D-RELEASE still has to go out on it, and a
                 // return to traffic mode needs a CC message (TS 100 392-2 clause 19.4.4). Closing
@@ -2859,6 +2878,29 @@ impl UmacBs {
                 self.ul_signal_owner.remove(&(carrier_num, ts));
                 self.scheduler_for_mut(carrier_num).set_tch_speaker(ts, None);
                 self.hangtime_ul_watch.remove(&(carrier_num, ts));
+            }
+            CallControl::LoopbackArm { carrier_num, ts, max_frames } => {
+                self.loopbacks.insert(
+                    (carrier_num, ts),
+                    LoopbackSlot {
+                        frames: std::collections::VecDeque::new(),
+                        max_frames: (max_frames as usize).max(1),
+                        playing: false,
+                    },
+                );
+            }
+            CallControl::LoopbackPlay { carrier_num, ts } => {
+                let empty = match self.loopbacks.get_mut(&(carrier_num, ts)) {
+                    Some(rec) => {
+                        rec.playing = true;
+                        rec.frames.is_empty()
+                    }
+                    None => true,
+                };
+                if empty {
+                    self.loopbacks.remove(&(carrier_num, ts));
+                    self.signal_loopback_done(queue, carrier_num, ts);
+                }
             }
 
             // UlInactivityTimeout / TrafficUlActivity are UMAC→CMCE only
@@ -2901,9 +2943,68 @@ impl UmacBs {
             | CallControl::IndividualCallHandoffAnswer { .. }
             | CallControl::RegisteredWithoutCall { .. }
             | CallControl::SiteAreaMembers { .. }
-            | CallControl::SitePresenceProbe { .. } => {
+            | CallControl::SitePresenceProbe { .. }
+            | CallControl::LoopbackDone { .. } => {
                 tracing::trace!("rx_control: ignoring CMCE-Brew notification (not for UMAC)");
             }
+        }
+    }
+
+    /// Keep uplink speech for a loopback slot. Returns true when this slot is a loopback, so the
+    /// frame is not also forwarded.
+    fn capture_loopback(&mut self, carrier_num: u16, ts: u8, data: &[u8]) -> bool {
+        let Some(rec) = self.loopbacks.get_mut(&(carrier_num, ts)) else {
+            return false;
+        };
+        if rec.playing {
+            return true;
+        }
+        if let Some(packed) = pack_ul_acelp_bits(data) {
+            record_loopback_frame(&mut rec.frames, rec.max_frames, packed);
+        }
+        true
+    }
+
+    fn signal_loopback_done(&self, queue: &mut MessageQueue, carrier_num: u16, ts: u8) {
+        queue.push_back(SapMsg {
+            sap: Sap::Control,
+            src: TetraEntity::Umac,
+            dest: TetraEntity::Cmce,
+            msg: SapMsgInner::CmceCallControl(CallControl::LoopbackDone { carrier_num, ts }),
+        });
+    }
+
+    /// Play one stored frame into the slot the scheduler is about to build. When the buffer and
+    /// the downlink queue are both empty, tell CMCE the over is finished.
+    fn feed_loopback_playback(&mut self, queue: &mut MessageQueue) {
+        let ahead = crate::umac::subcomp::bs_sched::MACSCHED_TX_AHEAD as i32;
+        let carriers = self.configured_carriers();
+        let mut schedule = Vec::new();
+        let mut done = Vec::new();
+        for carrier in carriers {
+            let built = self.scheduler_for(carrier).cur_dltime.add_timeslots(ahead);
+            if built.f == 18 || !(1..=4).contains(&built.t) {
+                continue;
+            }
+            let queued = self.scheduler_for(carrier).dl_queued_block_count(built.t);
+            let Some(rec) = self.loopbacks.get_mut(&(carrier, built.t)) else {
+                continue;
+            };
+            if !rec.playing {
+                continue;
+            }
+            if let Some(frame) = rec.frames.pop_front() {
+                schedule.push((carrier, built.t, frame));
+            } else if queued == 0 {
+                done.push((carrier, built.t));
+            }
+        }
+        for (carrier, ts, frame) in schedule {
+            self.scheduler_for_mut(carrier).dl_schedule_tmd(ts, frame);
+        }
+        for (carrier, ts) in done {
+            self.loopbacks.remove(&(carrier, ts));
+            self.signal_loopback_done(queue, carrier, ts);
         }
     }
 }
@@ -2982,6 +3083,10 @@ impl TetraEntityTrait for UmacBs {
             crate::health::registry().set_dl_queue_depth(self.channel_scheduler.dl_queue_depth());
         }
 
+        // One recorded frame per timeslot, after the scheduler clock has moved and before
+        // the slot is built. Frame 18 carries no traffic.
+        self.feed_loopback_playback(queue);
+
         // Collect/construct traffic that should be sent down to the LMAC
         // This is basically the _previous_ timeslot
         let mut slots = Vec::with_capacity(1 + self.secondary_channel_schedulers.len());
@@ -3001,6 +3106,13 @@ impl TetraEntityTrait for UmacBs {
         queue.push_back(s);
 
         self.process_pending_circuit_closes();
+    }
+}
+
+/// Keep the start of the over. Frames after `max_frames` are dropped.
+fn record_loopback_frame(frames: &mut std::collections::VecDeque<Vec<u8>>, max_frames: usize, frame: Vec<u8>) {
+    if frames.len() < max_frames {
+        frames.push_back(frame);
     }
 }
 
@@ -3031,6 +3143,22 @@ fn pack_ul_acelp_bits(bits: &[u8]) -> Option<Vec<u8>> {
         out.push(byte);
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod loopback_cap_tests {
+    use super::record_loopback_frame;
+
+    #[test]
+    fn recording_keeps_the_start_and_drops_the_rest() {
+        let mut frames = std::collections::VecDeque::new();
+        record_loopback_frame(&mut frames, 2, vec![1]);
+        record_loopback_frame(&mut frames, 2, vec![2]);
+        record_loopback_frame(&mut frames, 2, vec![3]);
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames.pop_front().unwrap(), vec![1]);
+        assert_eq!(frames.pop_front().unwrap(), vec![2]);
+    }
 }
 
 #[cfg(test)]

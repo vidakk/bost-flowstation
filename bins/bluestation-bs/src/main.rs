@@ -1410,6 +1410,8 @@ mod telemetry_tests {
             port: 9200,
             response_ttl: 32,
             max_request_payload_bytes: 1024,
+            pool_start: [10, 0, 0, 16],
+            pool_size: 16,
         }
     }
 

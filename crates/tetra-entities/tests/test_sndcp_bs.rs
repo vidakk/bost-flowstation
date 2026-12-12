@@ -46,6 +46,8 @@ fn wap_stack(components: Vec<TetraEntity>, sinks: Vec<TetraEntity>) -> Component
         port: 9200,
         response_ttl: 32,
         max_request_payload_bytes: 1024,
+        pool_start: [10, 0, 0, 16],
+        pool_size: 16,
     });
     let mut test = ComponentTest::from_config(config, Some(TdmaTime { h: 0, m: 1, f: 1, t: 1 }));
     test.populate_entities(components, sinks);
@@ -303,7 +305,15 @@ fn downlink_wap_reply(msg: SapMsg) -> (u8, u32, Vec<u8>) {
 #[test]
 fn proxied_page_is_held_then_sent_over_the_advanced_link() {
     let mut config = ComponentTest::get_default_test_config(StackMode::Bs);
-    config.cell.wap_ip = Some(CfgWapIp { enabled: true, address: [10, 0, 0, 1], port: 9200, response_ttl: 32, max_request_payload_bytes: 1024 });
+    config.cell.wap_ip = Some(CfgWapIp {
+        enabled: true,
+        address: [10, 0, 0, 1],
+        port: 9200,
+        response_ttl: 32,
+        max_request_payload_bytes: 1024,
+        pool_start: [10, 0, 0, 16],
+        pool_size: 16,
+    });
     config.cell.wap_proxy = Some(CfgWapProxy {
         enabled: true,
         mode: WapProxyMode::Open,
