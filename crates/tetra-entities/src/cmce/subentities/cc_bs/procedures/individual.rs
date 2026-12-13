@@ -774,7 +774,6 @@ impl CcBsSubentity {
             facility: None,
             proprietary: None,
         };
-        drop(cached);
 
         tracing::info!("-> {:?}", d_connect_ack);
         let mut ack_sdu = BitBuffer::new_autoexpand(28);

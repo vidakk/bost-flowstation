@@ -2631,19 +2631,20 @@ impl UmacBs {
             && self.scheduler_for(carrier_num).in_signalling_mode(ts)
     }
 
-    /// Channel allocation that goes with the D-RELEASE of a group call on its traffic channel:
-    /// "timeslot assigned" 0000 sends the radios to their common control channel (TS 100 392-2
-    /// clauses 21.5.2 and 23.5.4.3.2). The PDU carries a TM-SDU, so the MS-MAC asks the CC,
-    /// which accepts the change for a D-RELEASE (clauses 23.5.4.2.3 a) 2) and 14.5.2.3). A
-    /// Motorola MTP700 that got the D-RELEASE without it showed "no service" 10 s later. The
-    /// text gives no values for the other elements in this case: both directions, no monitoring
-    /// pattern.
+    /// Channel allocation that goes with a D-RELEASE on its traffic channel: "timeslot
+    /// assigned" 0000 sends the radios to their common control channel (TS 100 392-2 clauses
+    /// 21.5.2 and 23.5.4.3.2). The PDU carries a TM-SDU, so the MS-MAC asks the CC, which
+    /// accepts the change for a D-RELEASE (clauses 23.5.4.2.3 a) 2) and 14.5.2.3). A Motorola
+    /// MTP700 that got a group D-RELEASE without it showed "no service" 10 s later. An
+    /// individual call does the same: the D-SETUP moved the called radio onto the channel, and
+    /// closing that channel without sending it back made it register again. The text gives no
+    /// values for the other elements in this case: both directions, no monitoring pattern.
     ///
-    /// A group addressed PDU for a traffic channel whose close is pending is that D-RELEASE:
-    /// the CMCE closes the channel and sends nothing else on it.
-    fn release_to_common_control(&self, carrier_num: u16, ts: u8, addr: TetraAddress) -> Option<ChanAllocElement> {
+    /// A PDU for a traffic channel whose close is pending is that D-RELEASE: the CMCE closes
+    /// the channel and sends nothing else on it.
+    fn release_to_common_control(&self, carrier_num: u16, ts: u8, _addr: TetraAddress) -> Option<ChanAllocElement> {
         let releasing = self.pending_circuit_closes.get(&(carrier_num, ts)).is_some_and(|pending| pending.dl);
-        (releasing && addr.ssi_type == SsiType::Gssi).then(|| ChanAllocElement {
+        releasing.then(|| ChanAllocElement {
             alloc_type: ChanAllocType::Replace,
             ts_assigned: [false; 4],
             ul_dl_assigned: UlDlAssignment::Both,

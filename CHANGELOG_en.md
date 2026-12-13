@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.4 — Direct private call through-connects
+
+- **A direct private call gives the other radio its traffic channel in D-SETUP.** Without that channel the radio cannot open the speaker, so it alerts and rings, and connecting afterwards does not stop the ring. The channel is in the setup again, as it is for a group call, and the radio's answer is taken on that channel. When the call ends, the D-RELEASE on the traffic channel sends the radios back to the control channel (timeslot assigned 0000), including an individual call. v0.7.2 opened the channel and then closed it without that return, and the radio registered again as if it had lost the cell. A hook call still waits on the control channel until the called radio answers.
+
 ## v0.7.3 — Direct private call stays on the control channel
 
 - **A direct private call no longer moves the other radio onto the traffic channel before it answers.** v0.7.2 opened that channel in D-SETUP. The other radio left the control channel, the station never received its answer, and after the caller hung up the radio registered again as if it had lost the cell. D-SETUP is on the control channel again, with no channel allocation, until the call is connected.

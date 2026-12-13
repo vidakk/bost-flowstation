@@ -2433,14 +2433,14 @@ fn test_stolen_signalling_during_a_call_carries_no_channel_allocation() {
     let pdu = block_mac_resource_for(&stolen[0].blk1, released_group()).expect("PDU in the first half slot");
     assert!(pdu.chan_alloc_element.is_none());
 
-    // The release of a call to an individual keeps its form too.
+    // Releasing the channel, an individual D-RELEASE sends that radio back to the control channel.
     test.submit_message(close_shared_voice_circuit(2));
     test.submit_message(stealing_req(listener_addr(), &sdu_bits(40), Some((MAIN_CARRIER, 2)), None, None));
     test.run_stack(Some(8));
     let stolen = stch_slots(test.dump_sinks(), 2);
     assert_eq!(stolen.len(), 1);
     let pdu = block_mac_resource_for(&stolen[0].blk1, listener_addr()).expect("PDU in the first half slot");
-    assert!(pdu.chan_alloc_element.is_none());
+    assert_goes_to_common_control(&pdu);
 }
 
 #[test]

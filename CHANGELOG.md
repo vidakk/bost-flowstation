@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.7.4 — La llamada privada directa conecta de inmediato
+
+- **Una llamada privada directa da a la otra radio su canal de tráfico en el D-SETUP.** Sin ese canal la radio no puede abrir el altavoz, así que alerta y suena, y conectar después no para el timbre. El canal vuelve a ir en el establecimiento, igual que en una llamada de grupo, y la respuesta de la radio se toma en ese canal. Al terminar la llamada, el D-RELEASE en el canal de tráfico manda las radios al canal de control (timeslot assigned 0000), también en una llamada individual. La v0.7.2 abría el canal y luego lo cerraba sin esa vuelta, y la radio se registraba otra vez como si hubiera perdido la celda. Una llamada con gancho sigue esperando en el canal de control hasta que la radio llamada contesta.
+
 ## v0.7.3 — La llamada privada directa se queda en el canal de control
 
 - **Una llamada privada directa ya no manda a la otra radio al canal de tráfico antes de que conteste.** La v0.7.2 abría ese canal en el D-SETUP. La otra radio abandonaba el canal de control, la estación no recibía su respuesta, y al colgar el llamante la radio se registraba otra vez como si hubiera perdido la celda. El D-SETUP vuelve al canal de control, sin asignación de canal, hasta que la llamada se conecta.

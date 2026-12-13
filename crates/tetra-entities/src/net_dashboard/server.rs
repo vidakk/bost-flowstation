@@ -2090,8 +2090,9 @@ fn run_installer(update: &SharedUpdateState, src_dir: &std::path::Path, script: 
     crate::net_dashboard::source_auth::git_env(&mut cmd);
     // The service runs with real-time scheduling (unit: CPUSchedulingPolicy=fifo) and children
     // inherit it: a build at that priority would starve the radio. Run the installer as a normal
-    // task with lower priority (nice 10), like a terminal session.
-    #[cfg(unix)]
+    // task with lower priority (nice 10), like a terminal session. sched_setscheduler is Linux;
+    // the station service only runs there.
+    #[cfg(target_os = "linux")]
     {
         use std::os::unix::process::CommandExt;
         // SAFETY: only async-signal-safe libc calls between fork and exec.
