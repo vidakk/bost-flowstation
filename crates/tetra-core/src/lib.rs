@@ -18,8 +18,9 @@ pub const PRODUCT_NAME_NEXT: &str = "PTBS";
 /// Long form of [`PRODUCT_NAME_NEXT`].
 pub const PRODUCT_NAME_NEXT_LONG: &str = "Personal Tetra Base Station";
 
-/// Our release line (independent of upstream crate package version).
-pub const BOST_VERSION: &str = "0.7.4";
+/// Upstream release this build is synced to. The git hash in [`STACK_VERSION`]
+/// marks this fork's commit on top of that release.
+pub const BOST_VERSION: &str = "0.8.0";
 
 /// SC3 code revision shown on the dashboard Security page; not part of the product version.
 pub const SC3_REVISION: &str = "sc3-r4";
