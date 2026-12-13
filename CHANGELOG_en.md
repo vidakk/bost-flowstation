@@ -2,6 +2,10 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## station — fork changes on top of v0.8.0 (builds show as v0.8.0-commit)
+
+- **Direct private calls work again.** v0.7.4 put the traffic channel in the D-SETUP of a direct private call. The called radio moved to that timeslot, whose uplink stays marked as traffic until somebody talks, and nobody talks before the call is connected. The radio had no slot to answer in, the caller stayed on "Calling..." and the call was dropped (field test 13 Dec: four calls, no answer from either radio). D-SETUP is on the control channel again, as in v0.7.3: the call can be answered, and the called radio still rings until it is. The release fix from v0.7.4 stays: the D-RELEASE on the traffic channel sends both radios back to the control channel (timeslot assigned 0000), and in the field test they returned without registering again.
+
 ## v0.8.0 — Status, emergency, SC3, System page, and group talkers
 
 - **Dashboard: warning when the presence check is on.** After every login the dashboard checks whether the presence check runs on any cell (running station or saved config). If it does, it warns that the check causes trouble with many radios and strongly recommends switching it off: "Switch off now" sets it to 0 on every cell and reads the result back. Keeping it on needs a confirmation that errors can occur and that the check is the first thing to switch off then. The warning also says what switching it off means: a radio that loses the connection without signing off stays active until the next periodic registration check signs it off (interval from `periodic_registration_secs`, shown in hours or minutes). The answer is stored (`setup.json`), so the warning does not come again. In all dashboard languages.

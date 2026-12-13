@@ -4,6 +4,10 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## station — cambios del fork sobre la v0.8.0 (las versiones se ven como v0.8.0-commit)
+
+- **Las llamadas privadas directas vuelven a funcionar.** La v0.7.4 ponía el canal de tráfico en el D-SETUP de una llamada privada directa. La radio llamada pasaba a ese timeslot, cuyo enlace ascendente sigue marcado como tráfico hasta que alguien habla, y nadie habla antes de que la llamada se conecte. La radio no tenía hueco para contestar, el llamante se quedaba en «Calling...» y la llamada se caía (prueba de campo del 13 dic: cuatro llamadas, ninguna respuesta de ninguna radio). El D-SETUP vuelve al canal de control, como en la v0.7.3: la llamada se puede contestar, y la radio llamada sigue sonando hasta que contesta. La corrección de la liberación de la v0.7.4 se mantiene: el D-RELEASE en el canal de tráfico manda las dos radios al canal de control (timeslot assigned 0000), y en la prueba de campo volvieron sin registrarse otra vez.
+
 ## v0.8.0 — Estado, emergencia, SC3, página Sistema y quién habla
 
 - **Dashboard: aviso cuando la comprobación de presencia está activa.** Tras cada inicio de sesión el dashboard comprueba si la comprobación de presencia funciona en alguna celda (estación en marcha o configuración guardada). Si es así, avisa de que causa problemas con muchas radios y recomienda encarecidamente apagarla: "Apagar ahora" la pone a 0 en todas las celdas y lee el resultado de vuelta. Dejarla activa exige confirmar que pueden aparecer errores y que entonces es lo primero que hay que apagar. El aviso dice también qué significa apagarla: una radio que pierde la conexión sin darse de baja sigue activa hasta que la siguiente comprobación de registro periódico la da de baja (intervalo de `periodic_registration_secs`, en horas o minutos). La respuesta se guarda (`setup.json`), así que el aviso no vuelve a salir. En todos los idiomas del dashboard.

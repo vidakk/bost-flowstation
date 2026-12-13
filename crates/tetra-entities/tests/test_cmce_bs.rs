@@ -5119,10 +5119,11 @@ fn loopback_issi_is_answered_locally() {
     assert_eq!(ul_dl, Some(UlDlAssignment::Both), "loopback through-connect assigns both directions");
 }
 
-/// A direct private call gives the called radio the traffic channel in D-SETUP, so it can
-/// through-connect instead of ringing. U-ALERT is not turned into D-ALERT ("Call modified").
+/// A direct private call stays on the control channel until it is through-connected: on the
+/// traffic channel the called radio has no uplink slot to answer in. U-ALERT is not turned into
+/// D-ALERT ("Call modified"); the call is through-connected instead.
 #[test]
-fn direct_individual_setup_assigns_the_channel() {
+fn direct_individual_alert_is_through_connected() {
     let dltime = TdmaTime { h: 0, m: 1, f: 1, t: 1 };
     let mut test = ComponentTest::new(StackMode::Bs, Some(dltime));
     test.populate_entities(vec![TetraEntity::Cmce], vec![TetraEntity::Mle, TetraEntity::Umac, TetraEntity::Brew]);
@@ -5134,10 +5135,10 @@ fn direct_individual_setup_assigns_the_channel() {
     test.run_stack(Some(1));
     let msgs = test.dump_sinks();
     let (mut setup_sdu, ul_dl) = find_lcmc_req(&msgs, called, CmcePduTypeDl::DSetup).expect("D-SETUP to the called radio");
-    assert_eq!(ul_dl, Some(UlDlAssignment::Both), "direct D-SETUP carries the traffic channel");
+    assert!(ul_dl.is_none(), "D-SETUP stays on the control channel");
     assert!(
-        msgs.iter().any(|m| matches!(&m.msg, SapMsgInner::CmceCallControl(CallControl::Open(_)))),
-        "the traffic channel is open"
+        !msgs.iter().any(|m| matches!(&m.msg, SapMsgInner::CmceCallControl(CallControl::Open(_)))),
+        "the traffic channel stays closed until the called radio is heard"
     );
     let d_setup = DSetup::from_bitbuf(&mut setup_sdu).expect("parse D-SETUP");
     assert!(!d_setup.hook_method_selection, "the setup stays direct");
@@ -5169,8 +5170,8 @@ fn direct_individual_setup_assigns_the_channel() {
         find_lcmc_req(&msgs, called, CmcePduTypeDl::DConnectAcknowledge).expect("the called radio is acknowledged");
     assert_eq!(called_ul_dl, Some(UlDlAssignment::Both));
     assert!(
-        !msgs.iter().any(|m| matches!(&m.msg, SapMsgInner::CmceCallControl(CallControl::Open(_)))),
-        "the answer does not open the channel a second time"
+        msgs.iter().any(|m| matches!(&m.msg, SapMsgInner::CmceCallControl(CallControl::Open(_)))),
+        "the traffic channel opens when the call is through-connected"
     );
 }
 
