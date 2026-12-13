@@ -808,12 +808,35 @@ impl CcBsSubentity {
             },
         );
 
+        // Direct (no hook signalling): the called radio through-connects at once and can only do
+        // that on a traffic channel. Without one it offers hook signalling (U-ALERT), and the
+        // D-ALERT we would send back is what the caller shows as "Call modified" and then rings.
+        // Hook calls stay on the MCCH until the called user answers.
+        let direct = !pdu.hook_method_selection;
         let d_setup_ref = &self.cached_setups.get(&call_id).unwrap().pdu;
-        let mut setup_sdu = BitBuffer::new_autoexpand(80);
-        d_setup_ref.to_bitbuf(&mut setup_sdu).expect("Failed to serialize DSetup");
-        setup_sdu.seek(0);
-        let setup_msg = Self::build_sapmsg(setup_sdu, None, self.dltime, called_addr, None);
-        queue.push_back(setup_msg);
+        if direct {
+            Self::open_p2p_traffic(
+                queue,
+                self.dltime,
+                &d_setup_ref.basic_service_information,
+                pdu.simplex_duplex_selection,
+                call_id,
+                calling_carrier_num,
+                calling_ts,
+                calling_usage,
+                called_carrier_num,
+                called_ts,
+                called_usage,
+            );
+            let (setup_sdu, setup_chan) =
+                Self::build_d_setup_prim(d_setup_ref, called_usage, called_carrier_num, called_ts, UlDlAssignment::Both);
+            queue.push_back(Self::build_sapmsg(setup_sdu, Some(setup_chan), self.dltime, called_addr, None));
+        } else {
+            let mut setup_sdu = BitBuffer::new_autoexpand(80);
+            d_setup_ref.to_bitbuf(&mut setup_sdu).expect("Failed to serialize DSetup");
+            setup_sdu.seek(0);
+            queue.push_back(Self::build_sapmsg(setup_sdu, None, self.dltime, called_addr, None));
+        }
 
         if let Err(err) = self.fsm_individual_create_setup_call(
             call_id,
@@ -855,6 +878,7 @@ impl CcBsSubentity {
                 handoff_hold: None,
                 loopback: false,
                 loopback_playing: false,
+                traffic_open: direct,
             },
         ) {
             match err {
@@ -1158,6 +1182,7 @@ impl CcBsSubentity {
                 handoff_hold: None,
                 loopback: false,
                 loopback_playing: false,
+                traffic_open: false,
             },
         ) {
             match err {
@@ -1192,6 +1217,60 @@ impl CcBsSubentity {
                 | IndividualTransitionError::NotBrewOriginated(_)
                 | IndividualTransitionError::ConnectRequestAlreadySent(_) => {}
             }
+        }
+    }
+
+    /// Open the traffic channel(s) of a direct individual call so D-SETUP can carry the allocation.
+    fn open_p2p_traffic(
+        queue: &mut MessageQueue,
+        dltime: TdmaTime,
+        basic: &BasicServiceInformation,
+        simplex_duplex: bool,
+        call_id: u16,
+        calling_carrier_num: u16,
+        calling_ts: u8,
+        calling_usage: u8,
+        called_carrier_num: u16,
+        called_ts: u8,
+        called_usage: u8,
+    ) {
+        let calling = CmceCircuit {
+            ts_created: dltime,
+            direction: Direction::Both,
+            ts: calling_ts,
+            carrier_num: calling_carrier_num,
+            call_id,
+            usage: calling_usage,
+            circuit_mode: basic.circuit_mode_type,
+            comm_type: basic.communication_type,
+            simplex_duplex,
+            speech_service: basic.speech_service,
+            etee_encrypted: basic.encryption_flag,
+        };
+        let split = calling_ts != called_ts || calling_carrier_num != called_carrier_num;
+        Self::signal_umac_circuit_open(
+            queue,
+            &calling,
+            dltime,
+            split.then_some(called_carrier_num),
+            split.then_some(called_ts),
+            CircuitDlMediaSource::LocalLoopback,
+        );
+        if split {
+            let called = CmceCircuit {
+                ts: called_ts,
+                carrier_num: called_carrier_num,
+                usage: called_usage,
+                ..calling
+            };
+            Self::signal_umac_circuit_open(
+                queue,
+                &called,
+                dltime,
+                Some(calling_carrier_num),
+                Some(calling_ts),
+                CircuitDlMediaSource::LocalLoopback,
+            );
         }
     }
 
@@ -1273,7 +1352,9 @@ impl CcBsSubentity {
             ts
         );
 
-        self.send_d_call_proceeding(queue, message, pdu, call_id, CallTimeoutSetupPhase::T60s, pdu.hook_method_selection);
+        // Always direct: there is no called radio to alert. Echoing a hook request would leave
+        // the caller on "Calling..." waiting for an answer that never comes.
+        self.send_d_call_proceeding(queue, message, pdu, call_id, CallTimeoutSetupPhase::T60s, false);
 
         if let Err(err) = self.fsm_individual_create_setup_call(
             call_id,
@@ -1314,6 +1395,7 @@ impl CcBsSubentity {
                 handoff_hold: None,
                 loopback: true,
                 loopback_playing: false,
+                traffic_open: true,
             },
         ) {
             tracing::warn!("CMCE: loopback call_id={} was not created: {:?}", call_id, err);
@@ -1355,13 +1437,13 @@ impl CcBsSubentity {
             alloc_type: ChanAllocType::Replace,
             carrier: Some(carrier),
             timeslots,
-            ul_dl_assigned: UlDlAssignment::Ul,
+            ul_dl_assigned: UlDlAssignment::Both,
             cell_change: false,
         };
         let d_connect = DConnect {
             call_identifier: call_id,
             call_time_out: Self::p2p_call_timeout(false),
-            hook_method_selection: pdu.hook_method_selection,
+            hook_method_selection: false,
             simplex_duplex_selection: false,
             transmission_grant: TransmissionGrant::Granted,
             transmission_request_permission: false,

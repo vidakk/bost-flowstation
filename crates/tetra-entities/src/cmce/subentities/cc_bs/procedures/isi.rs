@@ -267,6 +267,7 @@ impl CcBsSubentity {
                 handoff_hold: None,
                 loopback: false,
                 loopback_playing: false,
+                traffic_open: false,
             },
         ) {
             match err {
@@ -446,6 +447,7 @@ impl CcBsSubentity {
             handoff_hold: None,
                 loopback: false,
                 loopback_playing: false,
+                traffic_open: false,
         };
         self.individual_calls.insert(call_id, call);
         Some(call_id)

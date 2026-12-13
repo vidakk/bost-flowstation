@@ -2,6 +2,11 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.2 — Direct private call
+
+- **A direct private call gets its traffic channel in D-SETUP.** Dialling an ISSI and pressing PTT asked for a direct simplex call. The station answered with the same hook and simplex bits, but the D-SETUP to the other radio carried no channel, and the channel was not opened until that radio answered. A radio that cannot through-connect offers hook signalling instead (U-ALERT). The station forwarded that as D-ALERT, which the calling radio shows as "Call modified" and then ringing. A direct call now opens the traffic channel and puts the allocation on D-SETUP, the same way a group call does. A U-ALERT on that call is not sent back to the caller as D-ALERT. A hook call still waits on the control channel until the called radio answers.
+- **Loopback answers as a direct call.** D-CONNECT to the caller assigns both directions of the traffic channel and says the call is direct, so the radio through-connects and can talk. The station config needs `[loopback]` enabled; without it, 9997 is still an ordinary unregistered ISSI and stays on "Calling...".
+
 ## v0.7.1 — Loopback ISSI, phone gateway editor, WAP address pool
 
 - **Loopback ISSI.** A simplex private call to a configured ISSI is answered on the station. The over is recorded and played back on the same channel, then the call ends. It does not leave the station and is not sent to Brew. Duplex is refused, a second caller while one is up gets congestion, and a radio that is actually registered at that ISSI keeps the call. Off unless `[loopback]` is present (`enabled`, `issi`, `max_secs` 1–30). A longer over is cut and the start is what comes back. The Config page has a card for it. A change applies without a restart.

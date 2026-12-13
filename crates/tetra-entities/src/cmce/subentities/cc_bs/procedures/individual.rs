@@ -205,6 +205,7 @@ impl CcBsSubentity {
             self.fsm_individual_bind_called_context(call_id, handle, link_id, endpoint_id)?;
         }
 
+        let direct_setup = self.cached_setups.get(&call_id).is_some_and(|cached| !cached.pdu.hook_method_selection);
         if call_snapshot.calling_over_brew {
             let Some(brew_uuid) = call_snapshot.brew_uuid else {
                 return Err(IndividualTransitionError::MissingBrewUuid(call_id));
@@ -216,7 +217,9 @@ impl CcBsSubentity {
                 dest: call_snapshot.network_entity,
                 msg: SapMsgInner::CmceCallControl(CallControl::NetworkCircuitAlert { brew_uuid }),
             });
-        } else if !call_snapshot.is_alerted() {
+        } else if !call_snapshot.is_alerted() && !direct_setup {
+            // A direct call that still alerts must not be turned into hook signalling for the
+            // caller. D-ALERT is the PDU the calling radio shows as "Call modified", then ringback.
             self.send_d_alert_individual(
                 queue,
                 self.dltime,
@@ -494,20 +497,24 @@ impl CcBsSubentity {
         } else {
             None
         };
-        Self::signal_umac_circuit_open(
-            queue,
-            &circuit_calling,
-            self.dltime,
-            if calling_ts != called_ts || calling_carrier_num != called_carrier_num {
-                Some(called_carrier_num)
-            } else {
-                None
-            },
-            duplex_peer,
-            CircuitDlMediaSource::LocalLoopback,
-        );
+        // A direct call already opened the channel with D-SETUP. Opening it again closes the
+        // circuit the called radio just moved onto.
+        if !call_snapshot.traffic_open {
+            Self::signal_umac_circuit_open(
+                queue,
+                &circuit_calling,
+                self.dltime,
+                if calling_ts != called_ts || calling_carrier_num != called_carrier_num {
+                    Some(called_carrier_num)
+                } else {
+                    None
+                },
+                duplex_peer,
+                CircuitDlMediaSource::LocalLoopback,
+            );
+        }
 
-        if called_ts != calling_ts || called_carrier_num != calling_carrier_num {
+        if !call_snapshot.traffic_open && (called_ts != calling_ts || called_carrier_num != calling_carrier_num) {
             let circuit_called = CmceCircuit {
                 ts_created: self.dltime,
                 direction: Direction::Both,

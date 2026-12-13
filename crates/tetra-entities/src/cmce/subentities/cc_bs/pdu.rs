@@ -1327,7 +1327,19 @@ impl CcBsSubentity {
                 }
 
                 if send_called_leg {
-                    let prim_called = Self::build_sapmsg(sdu_called, None, self.dltime, call.called_addr, None);
+                    // Direct setup already moved the called radio onto the traffic channel.
+                    let prim_called = if call.traffic_open {
+                        Self::build_sapmsg_stealing(
+                            sdu_called,
+                            self.dltime,
+                            call.called_addr,
+                            call.called_carrier_num,
+                            call.called_ts,
+                            Some(call.called_usage),
+                        )
+                    } else {
+                        Self::build_sapmsg(sdu_called, None, self.dltime, call.called_addr, None)
+                    };
                     queue.push_back(prim_called);
                 }
             }

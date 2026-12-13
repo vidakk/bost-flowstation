@@ -4,6 +4,11 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.7.2 — Llamada privada directa
+
+- **Una llamada privada directa lleva el canal de tráfico en el D-SETUP.** Marcar un ISSI y pulsar el PTT pide una llamada simplex directa. La estación contestaba con los mismos bits de gancho y de simplex, pero el D-SETUP a la otra radio no llevaba canal, y el canal no se abría hasta que esa radio contestaba. Una radio que no puede conectar de inmediato ofrece señalización con gancho (U-ALERT). La estación lo reenviaba como D-ALERT, y la radio que llama lo muestra como «Call modified» y luego timbre. Una llamada directa ahora abre el canal de tráfico y pone la asignación en el D-SETUP, igual que una llamada de grupo. Un U-ALERT en esa llamada no se devuelve al llamante como D-ALERT. Una llamada con gancho sigue esperando en el canal de control hasta que la radio llamada contesta.
+- **El retorno contesta como llamada directa.** El D-CONNECT al llamante asigna las dos direcciones del canal de tráfico y dice que la llamada es directa, así la radio conecta y puede hablar. La configuración de la estación necesita `[loopback]` activado; sin eso, 9997 sigue siendo un ISSI no registrado y se queda en «Calling...».
+
 ## v0.7.1 — ISSI de retorno, editor de la pasarela y rango de direcciones WAP
 
 - **ISSI de retorno.** Una llamada privada simplex a un ISSI configurado la contesta la estación. El turno se graba y se reproduce en el mismo canal, y después la llamada termina. No sale de la estación y no se envía a Brew. El dúplex se rechaza, un segundo llamante mientras hay una en curso recibe congestión, y una radio registrada de verdad en ese ISSI se queda con la llamada. Apagado salvo que exista `[loopback]` (`enabled`, `issi`, `max_secs` de 1 a 30). Un turno más largo se corta y vuelve el principio. La página Config tiene una tarjeta. El cambio se aplica sin reiniciar.

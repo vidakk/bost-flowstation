@@ -385,10 +385,9 @@ impl CcBsSubentity {
             .collect();
 
         for call_id in retry_calls {
-            let Some(cached) = self.cached_setups.get(&call_id) else {
+            let Some(dest_addr) = self.cached_setups.get(&call_id).map(|cached| cached.dest_addr) else {
                 continue;
             };
-            let dest_addr = cached.dest_addr;
             // Same Energy-Economy monitoring-window gate as the circuit_mgr resend path: while the
             // called MS's window is closed, hold this retry (the bounded fallback inside
             // `ee_dsetup_blocks` resumes it if the granted window phase turns out wrong). This is
@@ -401,12 +400,25 @@ impl CcBsSubentity {
                 );
                 continue;
             }
-            let mut sdu = BitBuffer::new_autoexpand(80);
-            if cached.pdu.to_bitbuf(&mut sdu).is_err() {
+            // A direct call's first D-SETUP already carried the traffic channel. A retry that
+            // drops it sends the called radio back to hook signalling.
+            let traffic = self.individual_calls.get(&call_id).and_then(|call| {
+                call.traffic_open.then_some((call.called_carrier_num, call.called_ts, call.called_usage))
+            });
+            let Some(cached) = self.cached_setups.get(&call_id) else {
                 continue;
-            }
-            sdu.seek(0);
-            let prim = Self::build_sapmsg(sdu, None, self.dltime, dest_addr, None);
+            };
+            let prim = if let Some((carrier_num, ts, usage)) = traffic {
+                let (sdu, chan_alloc) = Self::build_d_setup_prim(&cached.pdu, usage, carrier_num, ts, UlDlAssignment::Both);
+                Self::build_sapmsg(sdu, Some(chan_alloc), self.dltime, dest_addr, None)
+            } else {
+                let mut sdu = BitBuffer::new_autoexpand(80);
+                if cached.pdu.to_bitbuf(&mut sdu).is_err() {
+                    continue;
+                }
+                sdu.seek(0);
+                Self::build_sapmsg(sdu, None, self.dltime, dest_addr, None)
+            };
             tracing::debug!(
                 "EE DSetup retry for call_id={} to ISSI {} (setup pending, MS reachable)",
                 call_id,

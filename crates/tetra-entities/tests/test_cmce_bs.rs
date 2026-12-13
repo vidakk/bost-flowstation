@@ -13,8 +13,8 @@ use tetra_pdus::cmce::enums::{
 use tetra_pdus::cmce::fields::basic_service_information::BasicServiceInformation;
 use tetra_pdus::cmce::pdus::{
     d_call_restore::DCallRestore, d_connect::DConnect, d_connect_acknowledge::DConnectAcknowledge, d_release::DRelease, d_setup::DSetup,
-    d_tx_ceased::DTxCeased, d_tx_granted::DTxGranted, u_call_restore::UCallRestore, u_connect::UConnect, u_disconnect::UDisconnect,
-    u_setup::USetup, u_tx_ceased::UTxCeased, u_tx_demand::UTxDemand,
+    d_tx_ceased::DTxCeased, d_tx_granted::DTxGranted, u_alert::UAlert, u_call_restore::UCallRestore, u_connect::UConnect,
+    u_disconnect::UDisconnect, u_setup::USetup, u_tx_ceased::UTxCeased, u_tx_demand::UTxDemand,
 };
 use tetra_saps::control::brew::{BrewSubscriberAction, MmSubscriberUpdate};
 use tetra_saps::control::call_control::{CallControl, NetworkCircuitCall, NetworkRestoredCall};
@@ -250,13 +250,13 @@ fn build_u_setup_p2p_msg(calling_issi: u32, called_issi: u32) -> SapMsg {
     }
 }
 
-/// Count individual-call D-SETUP resends addressed to `ssi` on the MCCH (no chan_alloc).
+/// Count individual-call D-SETUP messages addressed to `ssi`.
 fn count_individual_dsetup_to(msgs: &[SapMsg], ssi: u32) -> usize {
     msgs.iter()
         .filter(|m| {
             m.dest == TetraEntity::Mle
                 && matches!(&m.msg, SapMsgInner::LcmcMleUnitdataReq(p)
-                    if p.main_address.ssi == ssi && p.chan_alloc.is_none())
+                    if p.main_address.ssi == ssi && dl_pdu_type(&p.sdu) == Some(CmcePduTypeDl::DSetup))
         })
         .count()
 }
@@ -5081,7 +5081,50 @@ fn loopback_issi_is_answered_locally() {
         !msgs.iter().any(|m| matches!(&m.msg, SapMsgInner::CmceCallControl(CallControl::NetworkCircuitSetupRequest { .. }))),
         "the call does not leave for Brew"
     );
-    assert!(find_lcmc_req(&msgs, 3_000_001, CmcePduTypeDl::DConnect).is_some(), "the caller is connected");
+    let (_, ul_dl) = find_lcmc_req(&msgs, 3_000_001, CmcePduTypeDl::DConnect).expect("the caller is connected");
+    assert_eq!(ul_dl, Some(UlDlAssignment::Both), "loopback through-connect assigns both directions");
+}
+
+/// A direct private call gives the called radio the traffic channel in D-SETUP.
+/// A later U-ALERT must not be turned into D-ALERT: that is the "Call modified" popup.
+#[test]
+fn direct_individual_setup_assigns_the_channel() {
+    let dltime = TdmaTime { h: 0, m: 1, f: 1, t: 1 };
+    let mut test = ComponentTest::new(StackMode::Bs, Some(dltime));
+    test.populate_entities(vec![TetraEntity::Cmce], vec![TetraEntity::Mle, TetraEntity::Umac, TetraEntity::Brew]);
+    let calling = 3_000_001;
+    let called = 2_000_002;
+    test.config.state_write().subscribers.register(called);
+
+    test.submit_message(build_u_setup_p2p_msg(calling, called));
+    test.run_stack(Some(1));
+    let msgs = test.dump_sinks();
+    let (mut setup_sdu, ul_dl) = find_lcmc_req(&msgs, called, CmcePduTypeDl::DSetup).expect("D-SETUP to the called radio");
+    assert_eq!(ul_dl, Some(UlDlAssignment::Both), "direct D-SETUP carries the traffic channel");
+    assert!(
+        msgs.iter().any(|m| matches!(&m.msg, SapMsgInner::CmceCallControl(CallControl::Open(_)))),
+        "the traffic channel is open"
+    );
+    let call_id = DSetup::from_bitbuf(&mut setup_sdu).expect("parse D-SETUP").call_identifier;
+
+    let u_alert = UAlert {
+        call_identifier: call_id,
+        reserved: true,
+        simplex_duplex_selection: false,
+        basic_service_information: None,
+        facility: None,
+        proprietary: None,
+    };
+    let mut sdu = BitBuffer::new_autoexpand(32);
+    u_alert.to_bitbuf(&mut sdu).expect("serialize U-ALERT");
+    sdu.seek(0);
+    test.submit_message(lcmc_ind(called, sdu));
+    test.run_stack(Some(1));
+    let msgs = test.dump_sinks();
+    assert!(
+        find_lcmc_req(&msgs, calling, CmcePduTypeDl::DAlert).is_none(),
+        "a direct call is not modified into hook signalling"
+    );
 }
 
 /// An unregistered ISSI that is not the loopback identity is not answered here.
