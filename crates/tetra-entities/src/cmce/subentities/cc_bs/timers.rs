@@ -400,8 +400,8 @@ impl CcBsSubentity {
                 );
                 continue;
             }
-            // A direct call's first D-SETUP already carried the traffic channel. A retry that
-            // drops it sends the called radio back to hook signalling.
+            // A call whose channel is already open must keep that allocation on the retry.
+            // A local direct call leaves the channel closed until it is through-connected.
             let traffic = self.individual_calls.get(&call_id).and_then(|call| {
                 call.traffic_open.then_some((call.called_carrier_num, call.called_ts, call.called_usage))
             });

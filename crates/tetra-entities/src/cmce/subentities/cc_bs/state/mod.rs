@@ -481,8 +481,8 @@ pub(super) struct IndividualCall {
     pub(super) loopback: bool,
     /// The recording is on its way back down. A new demand while this is set is ignored.
     pub(super) loopback_playing: bool,
-    /// The traffic channel is already open. A direct call opens it with D-SETUP so the called
-    /// radio can through-connect; U-CONNECT must not open it again.
+    /// The traffic channel is already open. U-CONNECT must not open it again: opening a
+    /// circuit that exists closes the slot the radios just moved onto.
     pub(super) traffic_open: bool,
 }
 

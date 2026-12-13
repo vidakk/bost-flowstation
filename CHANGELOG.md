@@ -4,6 +4,11 @@ Notas para operadores. El dashboard OTA muestra las secciones posteriores a tu v
 
 English version: [`CHANGELOG_en.md`](CHANGELOG_en.md).
 
+## v0.7.3 — La llamada privada directa se queda en el canal de control
+
+- **Una llamada privada directa ya no manda a la otra radio al canal de tráfico antes de que conteste.** La v0.7.2 abría ese canal en el D-SETUP. La otra radio abandonaba el canal de control, la estación no recibía su respuesta, y al colgar el llamante la radio se registraba otra vez como si hubiera perdido la celda. El D-SETUP vuelve al canal de control, sin asignación de canal, hasta que la llamada se conecta.
+- **Si esa radio alerta de todos modos, la llamada se conecta al momento.** Un establecimiento directo que aun así recibe U-ALERT no se deja sonando, y no se devuelve al llamante como D-ALERT (el aviso «Call modified»). La estación abre el canal de tráfico y envía D-CONNECT al llamante y D-CONNECT ACK a la radio llamada. Si la radio llamada contesta a mano, ese U-CONNECT repite el acuse y no abre el canal otra vez. Una llamada con gancho sigue esperando en el canal de control hasta que la radio llamada contesta.
+
 ## v0.7.2 — Llamada privada directa
 
 - **Una llamada privada directa lleva el canal de tráfico en el D-SETUP.** Marcar un ISSI y pulsar el PTT pide una llamada simplex directa. La estación contestaba con los mismos bits de gancho y de simplex, pero el D-SETUP a la otra radio no llevaba canal, y el canal no se abría hasta que esa radio contestaba. Una radio que no puede conectar de inmediato ofrece señalización con gancho (U-ALERT). La estación lo reenviaba como D-ALERT, y la radio que llama lo muestra como «Call modified» y luego timbre. Una llamada directa ahora abre el canal de tráfico y pone la asignación en el D-SETUP, igual que una llamada de grupo. Un U-ALERT en esa llamada no se devuelve al llamante como D-ALERT. Una llamada con gancho sigue esperando en el canal de control hasta que la radio llamada contesta.

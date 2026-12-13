@@ -2,6 +2,11 @@
 
 Operator notes. English version of [`CHANGELOG.md`](CHANGELOG.md) (Spanish), which the dashboard OTA reads and shows the sections after your current version from. Both files carry the same entries.
 
+## v0.7.3 — Direct private call stays on the control channel
+
+- **A direct private call no longer moves the other radio onto the traffic channel before it answers.** v0.7.2 opened that channel in D-SETUP. The other radio left the control channel, the station never received its answer, and after the caller hung up the radio registered again as if it had lost the cell. D-SETUP is on the control channel again, with no channel allocation, until the call is connected.
+- **If that radio alerts anyway, the call is connected at once.** A direct setup that still gets U-ALERT is not left ringing, and it is not sent back to the caller as D-ALERT (the "Call modified" popup). The station opens the traffic channel and sends D-CONNECT to the caller and D-CONNECT ACK to the called radio. If the called radio still answers by hand, that U-CONNECT repeats the acknowledgement and does not open the channel again. A hook call still waits on the control channel until the called radio answers.
+
 ## v0.7.2 — Direct private call
 
 - **A direct private call gets its traffic channel in D-SETUP.** Dialling an ISSI and pressing PTT asked for a direct simplex call. The station answered with the same hook and simplex bits, but the D-SETUP to the other radio carried no channel, and the channel was not opened until that radio answered. A radio that cannot through-connect offers hook signalling instead (U-ALERT). The station forwarded that as D-ALERT, which the calling radio shows as "Call modified" and then ringing. A direct call now opens the traffic channel and puts the allocation on D-SETUP, the same way a group call does. A U-ALERT on that call is not sent back to the caller as D-ALERT. A hook call still waits on the control channel until the called radio answers.

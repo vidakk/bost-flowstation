@@ -1327,7 +1327,7 @@ impl CcBsSubentity {
                 }
 
                 if send_called_leg {
-                    // Direct setup already moved the called radio onto the traffic channel.
+                    // The called radio is already on the traffic channel.
                     let prim_called = if call.traffic_open {
                         Self::build_sapmsg_stealing(
                             sdu_called,

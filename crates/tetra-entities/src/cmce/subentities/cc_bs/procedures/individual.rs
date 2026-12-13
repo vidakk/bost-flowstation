@@ -218,8 +218,8 @@ impl CcBsSubentity {
                 msg: SapMsgInner::CmceCallControl(CallControl::NetworkCircuitAlert { brew_uuid }),
             });
         } else if !call_snapshot.is_alerted() && !direct_setup {
-            // A direct call that still alerts must not be turned into hook signalling for the
-            // caller. D-ALERT is the PDU the calling radio shows as "Call modified", then ringback.
+            // Hook signalling. A direct call is through-connected instead (see fsm_on_u_alert):
+            // D-ALERT is what the calling radio shows as "Call modified", then ringback.
             self.send_d_alert_individual(
                 queue,
                 self.dltime,
@@ -296,6 +296,31 @@ impl CcBsSubentity {
                 | IndividualTransitionError::NotBrewOriginated(_)
                 | IndividualTransitionError::ConnectRequestAlreadySent(_) => {}
             }
+            return;
+        }
+
+        // The called radio offered hook signalling on a direct setup. Connect it now, on the
+        // control channel, instead of leaving it ringing until someone answers.
+        let through_connect = self.individual_calls.get(&call_id).is_some_and(|call| {
+            !call.calling_over_brew && !call.called_over_brew && !call.loopback && !call.is_active()
+        }) && self.cached_setups.get(&call_id).is_some_and(|cached| !cached.pdu.hook_method_selection);
+        if through_connect {
+            tracing::info!("CMCE: direct call_id={} alerted; through-connecting", call_id);
+            self.fsm_on_u_connect(
+                queue,
+                received_tetra_address,
+                handle,
+                link_id,
+                endpoint_id,
+                UConnect {
+                    call_identifier: call_id,
+                    hook_method_selection: false,
+                    simplex_duplex_selection: pdu.simplex_duplex_selection,
+                    basic_service_information: None,
+                    facility: None,
+                    proprietary: None,
+                },
+            );
         }
     }
 
@@ -316,7 +341,14 @@ impl CcBsSubentity {
         };
 
         if call_snapshot.is_active() {
-            tracing::debug!("U-CONNECT for active call_id={}, ignoring", call_id);
+            // Through-connected on U-ALERT. The radio may still answer by hand; that answer
+            // needs D-CONNECT ACK, and the channel is already open.
+            if call_snapshot.called_addr.ssi == received_tetra_address.ssi && !call_snapshot.calling_over_brew {
+                tracing::info!("U-CONNECT for active call_id={}, repeating D-CONNECT ACK", call_id);
+                self.repeat_d_connect_ack(queue, call_id, &call_snapshot, handle, link_id, endpoint_id);
+            } else {
+                tracing::debug!("U-CONNECT for active call_id={}, ignoring", call_id);
+            }
             return;
         }
 
@@ -497,8 +529,7 @@ impl CcBsSubentity {
         } else {
             None
         };
-        // A direct call already opened the channel with D-SETUP. Opening it again closes the
-        // circuit the called radio just moved onto.
+        // Opening a circuit that is already open closes the slot the radios just moved onto.
         if !call_snapshot.traffic_open {
             Self::signal_umac_circuit_open(
                 queue,
@@ -536,6 +567,10 @@ impl CcBsSubentity {
                 Some(calling_ts),
                 CircuitDlMediaSource::LocalLoopback,
             );
+        }
+
+        if let Some(call) = self.individual_calls.get_mut(&call_id) {
+            call.traffic_open = true;
         }
 
         let d_connect = DConnect {
@@ -698,5 +733,85 @@ impl CcBsSubentity {
                 BrewNotification::Never,
             );
         }
+    }
+
+    /// D-CONNECT ACK for a called radio that answers a call already through-connected on its alert.
+    fn repeat_d_connect_ack(
+        &mut self,
+        queue: &mut MessageQueue,
+        call_id: u16,
+        call: &IndividualCall,
+        handle: u32,
+        link_id: u32,
+        endpoint_id: u32,
+    ) {
+        let Some(cached) = self.cached_setups.get(&call_id) else {
+            tracing::warn!("U-CONNECT call_id={} has no cached D-SETUP; D-CONNECT ACK not repeated", call_id);
+            return;
+        };
+        let is_simplex = !call.simplex_duplex;
+        let calling_has_initial_floor = is_simplex && cached.pdu.transmission_grant == TransmissionGrant::GrantedToOtherUser;
+        let mut called_timeslots = [false; 4];
+        called_timeslots[call.called_ts as usize - 1] = true;
+        let chan_alloc_called = CmceChanAllocReq {
+            usage: Some(call.called_usage),
+            alloc_type: ChanAllocType::Replace,
+            carrier: Some(call.called_carrier_num),
+            timeslots: called_timeslots,
+            ul_dl_assigned: UlDlAssignment::Both,
+            cell_change: false,
+        };
+        let d_connect_ack = DConnectAcknowledge {
+            call_identifier: call_id,
+            call_time_out: Self::p2p_call_timeout(call.simplex_duplex).into_raw() as u8,
+            transmission_grant: if is_simplex && calling_has_initial_floor {
+                TransmissionGrant::GrantedToOtherUser.into_raw() as u8
+            } else {
+                TransmissionGrant::Granted.into_raw() as u8
+            },
+            transmission_request_permission: false,
+            notification_indicator: None,
+            facility: None,
+            proprietary: None,
+        };
+        drop(cached);
+
+        tracing::info!("-> {:?}", d_connect_ack);
+        let mut ack_sdu = BitBuffer::new_autoexpand(28);
+        d_connect_ack
+            .to_bitbuf(&mut ack_sdu)
+            .expect("Failed to serialize DConnectAcknowledge");
+        ack_sdu.seek(0);
+        queue.push_back(SapMsg {
+            sap: Sap::LcmcSap,
+            src: TetraEntity::Cmce,
+            dest: TetraEntity::Mle,
+            msg: SapMsgInner::LcmcMleUnitdataReq(LcmcMleUnitdataReq {
+                sdu: ack_sdu,
+                handle,
+                endpoint_id,
+                link_id,
+                layer2service: Layer2Service::Unacknowledged,
+                pdu_prio: 0,
+                layer2_qos: 0,
+                stealing_permission: true,
+                stealing_repeats_flag: true,
+                chan_alloc: Some(chan_alloc_called.clone()),
+                main_address: call.called_addr,
+                tx_reporter: None,
+            }),
+        });
+        let mut ack_sdu = BitBuffer::new_autoexpand(28);
+        d_connect_ack
+            .to_bitbuf(&mut ack_sdu)
+            .expect("Failed to serialize DConnectAcknowledge");
+        ack_sdu.seek(0);
+        queue.push_back(Self::build_sapmsg(
+            ack_sdu,
+            Some(chan_alloc_called),
+            self.dltime,
+            call.called_addr,
+            None,
+        ));
     }
 }
