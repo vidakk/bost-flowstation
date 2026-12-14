@@ -6,6 +6,24 @@ user who selects a network on the terminal lands on that network's cells and is 
 network's core; selecting another network moves the radio to the other network's cells. Nothing
 crosses between networks inside the station.
 
+## Rule: no bridging separate cores to TetraPack
+
+This is a rule for all development on this station: the air interface, the site switch, Brew,
+the dashboard and configuration.
+
+TetraPack is a Brew core (`core.tetrapack.online`; 901/1638 in the field checks below). A
+network here has one core of its own, is reached `via` another network's brew-server, or has no
+core and is switched only between its own cells. The station delivers each network's
+registrations, group attachments, calls, voice and SDS only to that network's core.
+
+Do not bridge a separate core to TetraPack. Do not add a path that forwards one core's traffic
+into TetraPack, or TetraPack's traffic into another core, so the two cores meet inside this
+process.
+
+A brew-server that already links to TetraPack can reach a TetraPack MNI for a `via` network, and
+can bridge talkgroups between its own network and TetraPack (talkgroup pools). That bridge stays
+on the server. This station only carries each network on the cells bound to it.
+
 Typical uses:
 
 - One carrier on TetraPack (MNI 901/9999) and one on another core (say 901/1234), chosen from the

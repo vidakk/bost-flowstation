@@ -62,7 +62,8 @@ the native codec). Suggested test with two Pluto+ and Brew enabled, in this orde
 
 Cells can now be bound to different networks (`[networks]`, `Docs/networks.md`): each network has
 its own identity and core (or none), its own site switch hosted by its home cell, and radios move
-between networks by selecting one on the terminal. Not yet validated on air.
+between networks by selecting one on the terminal. Development rule: no bridging separate cores
+to TetraPack (`Docs/networks.md`). Not yet validated on air.
 
 ## Known limits (by design, documented)
 
