@@ -6,6 +6,10 @@ These settings are under **Config → TETRA identity → Advanced network / time
 
 After the last speaker releases PTT, the group call stays allocated for this many seconds (“group in use” on many terminals). Another PTT inside that window **reuses the same call** (same `call_id`) without a full setup cycle.
 
+## Private call hangtime (`individual_hangtime_secs`, default 15)
+
+A simplex private call between two radios of this cell is released when nobody has talked for this many seconds. A radio can end a quiet private call on its own timer without a U-DISCONNECT reaching the station; until the release, both radios count as busy and new private calls to or from them are refused. A radio that sets up a new call is taken out of its quiet private call at once. **0** switches the release off (only the call timeout ends the call); otherwise 5–300. Config file only, not in the dashboard form.
+
 ## Call timeout (`call_timeout_secs`, default 120)
 
 ETSI-style **T310**: absolute maximum duration of **one group call**, measured from call establishment — **not** the length of each PTT.

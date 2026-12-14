@@ -5175,6 +5175,76 @@ fn direct_individual_alert_is_through_connected() {
     );
 }
 
+/// A private call nobody talks on is released after the private call hangtime (15 s here), so
+/// a radio that dropped it without U-DISCONNECT is not busy for minutes. Talking keeps it up.
+#[test]
+fn quiet_private_call_is_released_after_its_hangtime() {
+    let (calling, called) = (3_000_001, 2_000_002);
+    let (mut test, call_id, _) = connected_simplex_individual_call(calling, called);
+
+    test.run_stack(Some(1200));
+    assert!(d_releases(&test.dump_sinks()).is_empty(), "the caller still holds the floor");
+
+    test.submit_message(build_u_tx_ceased_msg(calling, call_id));
+    test.run_stack(Some(1000));
+    assert!(d_releases(&test.dump_sinks()).is_empty(), "within the hangtime");
+
+    test.run_stack(Some(150));
+    let released = d_releases(&test.dump_sinks());
+    for party in [calling, called] {
+        assert!(
+            released.contains(&(party, call_id, DisconnectCause::SwmiRequestedDisconnection)),
+            "D-RELEASE to {party}: {released:?}"
+        );
+    }
+}
+
+/// A radio that sets up a new call has left its quiet private call: the old call is released
+/// and the new one goes ahead instead of being refused as a concurrent set-up.
+#[test]
+fn new_setup_releases_the_callers_quiet_private_call() {
+    let (calling, called, third) = (3_000_001, 2_000_002, 2_000_003);
+    let (mut test, call_id, _) = connected_simplex_individual_call(calling, called);
+    test.config.state_write().subscribers.register(third);
+    test.submit_message(build_u_tx_ceased_msg(calling, call_id));
+    test.run_stack(Some(1));
+    test.dump_sinks();
+
+    test.submit_message(build_individual_u_setup_msg_with_mode(called, third, false));
+    test.run_stack(Some(1));
+    let msgs = test.dump_sinks();
+    let released = d_releases(&msgs);
+    assert!(
+        released.contains(&(calling, call_id, DisconnectCause::SwmiRequestedDisconnection)),
+        "the other party of the old call is released: {released:?}"
+    );
+    assert!(
+        !released.iter().any(|&(_, _, cause)| cause == DisconnectCause::ConcurrentSetUpNotSupported),
+        "the new call is not refused: {released:?}"
+    );
+    assert!(find_lcmc_req(&msgs, third, CmcePduTypeDl::DSetup).is_some(), "the new call is set up");
+}
+
+/// While someone talks, the call is live: a new set-up from the listening party is refused.
+#[test]
+fn new_setup_during_a_talked_private_call_is_refused() {
+    let (calling, called, third) = (3_000_001, 2_000_002, 2_000_003);
+    let (mut test, call_id, _) = connected_simplex_individual_call(calling, called);
+    test.config.state_write().subscribers.register(third);
+
+    test.submit_message(build_individual_u_setup_msg_with_mode(called, third, false));
+    test.run_stack(Some(1));
+    let released = d_releases(&test.dump_sinks());
+    assert!(
+        !released.iter().any(|&(_, id, _)| id == call_id),
+        "the talked call stays up: {released:?}"
+    );
+    assert!(
+        released.iter().any(|&(ssi, _, cause)| ssi == called && cause == DisconnectCause::ConcurrentSetUpNotSupported),
+        "the new set-up is refused: {released:?}"
+    );
+}
+
 /// An unregistered ISSI that is not the loopback identity is not answered here.
 #[test]
 fn another_unregistered_issi_is_not_a_loopback() {

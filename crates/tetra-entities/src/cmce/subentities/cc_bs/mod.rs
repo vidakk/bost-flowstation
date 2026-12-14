@@ -76,6 +76,8 @@ pub struct CcBsSubentity {
     active_calls: HashMap<u16, ActiveCall>,
     /// Active or pending individual calls (P2P)
     individual_calls: HashMap<u16, IndividualCall>,
+    /// Individual calls in `IndividualCall::is_quiet_local_simplex`: call_id -> quiet since
+    individual_quiet_since: HashMap<u16, TdmaTime>,
     /// Registered subscriber groups (ISSI -> set of GSSIs)
     subscriber_groups: HashMap<u32, HashSet<u32>>,
     /// Listener counts per GSSI

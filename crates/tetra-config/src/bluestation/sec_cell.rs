@@ -464,6 +464,13 @@ pub struct CfgCellInfo {
     /// Default: 5 seconds. Range: 0–300.
     pub hangtime_secs: u32,
 
+    /// Private call hangtime in seconds: a connected simplex private call between two radios
+    /// of this cell is released when nobody has transmitted for this long. A radio that drops
+    /// the call on its own timer does not always send U-DISCONNECT, and until the release
+    /// both radios count as busy for new private calls.
+    /// 0 = off (only the call timeout ends a quiet call). Default: 15. Range when non-zero: 5–300.
+    pub individual_hangtime_secs: u32,
+
     /// Maximum active call duration in seconds (ETSI T310 equivalent, EN 300 392-2 §14.9.1).
     /// After this time the BS sends D-RELEASE regardless of call activity.
     /// Shorter values free up timeslots faster when MS leaves coverage without disconnecting.
@@ -620,6 +627,9 @@ pub struct CellInfoDto {
     /// Group call hangtime in seconds. Default: 5.
     pub hangtime_secs: Option<u32>,
 
+    /// Private call hangtime in seconds. 0 = off. Default: 15.
+    pub individual_hangtime_secs: Option<u32>,
+
     /// Active call timeout (T310) in seconds. Default: 120.
     pub call_timeout_secs: Option<u32>,
 
@@ -740,6 +750,10 @@ pub fn cell_dto_to_cfg(ci: CellInfoDto) -> CfgCellInfo {
         wap_proxy: ci.wap_proxy.map(WapProxyDto::compile),
         neighbor_cells_ca: ci.neighbor_cells_ca,
         hangtime_secs: ci.hangtime_secs.unwrap_or(5).clamp(0, 300),
+        individual_hangtime_secs: {
+            let v = ci.individual_hangtime_secs.unwrap_or(15);
+            if v == 0 { 0 } else { v.clamp(5, 300) }
+        },
         call_timeout_secs: {
             let v = ci.call_timeout_secs.unwrap_or(120);
             if v == 0 { 0 } else { v.clamp(30, 86400) }

@@ -173,6 +173,14 @@ voice_service = true
 # Default: 5 seconds. Valid range: 0–300.
 # hangtime_secs = 5
 
+# Private call hangtime in seconds.
+# A simplex private call between two radios of this cell is released when nobody has
+# transmitted for this long. A radio that drops a quiet private call on its own timer does
+# not always send U-DISCONNECT, and until the release both radios are busy for private calls.
+# Keep it longer than the private call hang time in the radios' codeplug.
+# Default: 15 seconds. 0 = off (only call_timeout_secs ends a quiet call). Range: 5–300.
+# individual_hangtime_secs = 15
+
 # Legacy-radio workaround: tear a group call down on a SAME-SPEAKER floor retake during hangtime
 # instead of reusing the open circuit, so the next PTT runs a full U-SETUP/D-CONNECT/D-SETUP
 # cycle. Old Motorola sets (MR5/MR19 era) ACK a fast retake grant but never key up the TCH/S,

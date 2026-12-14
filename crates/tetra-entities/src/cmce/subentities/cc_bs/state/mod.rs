@@ -523,6 +523,19 @@ impl IndividualCall {
         !self.simplex_duplex
     }
 
+    /// A connected simplex call between two radios of this cell with nobody transmitting.
+    /// A radio that ends such a call on its own timer may never send U-DISCONNECT.
+    pub(super) fn is_quiet_local_simplex(&self) -> bool {
+        self.is_active()
+            && self.is_simplex()
+            && self.floor_holder.is_none()
+            && !self.called_over_brew
+            && !self.calling_over_brew
+            && !self.loopback
+            && !self.ambience
+            && self.handoff_hold.is_none()
+    }
+
     #[inline]
     pub(super) fn is_floor_held_by(&self, issi: u32) -> bool {
         self.floor_holder == Some(issi)

@@ -62,6 +62,7 @@ impl CcBsSubentity {
         self.check_individual_setup_timeout(queue);
         // Check hangtime expiry for active local calls
         self.check_hangtime_expiry(queue);
+        self.check_individual_hangtime_expiry(queue);
         // Reclaim a network group-call timeslot whose backhaul media died without a GROUP_IDLE.
         self.check_network_media_inactivity(queue);
         // Keep pushing cease to a preempted walkie; complete Ready when UL quiet / deadline.
@@ -580,6 +581,36 @@ impl CcBsSubentity {
         for call_id in expired {
             tracing::info!("Hangtime expired for call_id={}, releasing", call_id);
             self.release_group_call(queue, call_id, DisconnectCause::SwmiRequestedDisconnection);
+        }
+    }
+
+    /// Release local simplex private calls nobody has talked on for `individual_hangtime_secs`.
+    pub(super) fn check_individual_hangtime_expiry(&mut self, queue: &mut MessageQueue) {
+        let now = self.dltime;
+        let calls = &self.individual_calls;
+        self.individual_quiet_since
+            .retain(|call_id, _| calls.get(call_id).is_some_and(|call| call.is_quiet_local_simplex()));
+        for (&call_id, call) in calls {
+            if call.is_quiet_local_simplex() {
+                self.individual_quiet_since.entry(call_id).or_insert(now);
+            }
+        }
+
+        let hangtime_secs = self.config.config().cell.individual_hangtime_secs as i32;
+        if hangtime_secs == 0 {
+            return;
+        }
+        let hangtime_ts = hangtime_secs * 18 * 4;
+        let expired: Vec<u16> = self
+            .individual_quiet_since
+            .iter()
+            .filter(|(_, since)| since.age(now) > hangtime_ts)
+            .map(|(&call_id, _)| call_id)
+            .collect();
+        for call_id in expired {
+            tracing::info!("Private call hangtime expired for call_id={}, releasing", call_id);
+            self.individual_quiet_since.remove(&call_id);
+            self.release_individual_call(queue, call_id, DisconnectCause::SwmiRequestedDisconnection);
         }
     }
 

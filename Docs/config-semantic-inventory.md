@@ -63,6 +63,7 @@ Apply = combinar Cell × Brew opcional → fusionar en `config.toml` → validar
 | `cell_info.local_ssi_ranges` | [[u32;2]] | [[0,90]] | SSI locales (fin inclusivo) | Sí |
 | `cell_info.timezone` | str? | — | IANA → D-NWRK-BROADCAST | Sí |
 | `cell_info.hangtime_secs` | u32 | 5 | Hangtime grupo 0–300 | Sí |
+| `cell_info.individual_hangtime_secs` | u32 | 15 | Hangtime llamada privada símplex local; 0=off, 5–300 | Sí |
 | `cell_info.call_timeout_secs` | u32 | 120 | T310; 0=∞ | Sí |
 | `cell_info.ul_inactivity_secs` | u32 | 3 | UL silence → TX-CEASED | Sí |
 | `cell_info.periodic_registration_secs` | u32 | 3600 | T351; 0=off | Sí |

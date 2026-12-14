@@ -11,6 +11,7 @@ impl CcBsSubentity {
             circuits: CircuitMgr::new(),
             active_calls: HashMap::new(),
             individual_calls: HashMap::new(),
+            individual_quiet_since: HashMap::new(),
             subscriber_groups: HashMap::new(),
             group_listeners: HashMap::new(),
             preempt_pending: HashMap::new(),

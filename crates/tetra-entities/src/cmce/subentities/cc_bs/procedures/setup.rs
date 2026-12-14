@@ -52,6 +52,28 @@ impl CcBsSubentity {
             .map(|(call_id, state)| (call_id, state, DisconnectCause::CalledPartyBusy))
     }
 
+    /// A radio that sets up a new call has left the quiet private call it was still counted in
+    /// (it dropped it without a U-DISCONNECT that reached us). Release that call so the new
+    /// setup is not rejected as a collision.
+    fn release_quiet_call_of_caller(&mut self, queue: &mut MessageQueue, calling_issi: u32) {
+        let stale = self
+            .individual_calls
+            .iter()
+            .find(|(_, call)| {
+                (call.calling_addr.ssi == calling_issi || call.called_addr.ssi == calling_issi) && call.is_quiet_local_simplex()
+            })
+            .map(|(&call_id, _)| call_id);
+        if let Some(call_id) = stale {
+            tracing::info!(
+                "CMCE: ISSI {} sets up a new call, releasing its quiet private call_id={}",
+                calling_issi,
+                call_id
+            );
+            self.individual_quiet_since.remove(&call_id);
+            self.release_individual_call(queue, call_id, DisconnectCause::SwmiRequestedDisconnection);
+        }
+    }
+
     fn abort_individual_setup(
         &mut self,
         queue: &mut MessageQueue,
@@ -99,6 +121,7 @@ impl CcBsSubentity {
         };
         let dest_gssi = dest_gssi as u32;
         let dest_addr = TetraAddress::new(dest_gssi, SsiType::Gssi);
+        self.release_quiet_call_of_caller(queue, calling_party.ssi);
 
         // Mixed AIE cell: a radio only calls groups of its own mode (clear or encrypted).
         if !self.aie_may_use_group(calling_party.ssi, dest_gssi) {
@@ -648,6 +671,7 @@ impl CcBsSubentity {
             return;
         }
 
+        self.release_quiet_call_of_caller(queue, calling_party.ssi);
         if let Some((active_call_id, state, cause)) = self.setup_collision_cause(calling_party.ssi, Some(called_addr.ssi)) {
             tracing::info!(
                 "CMCE: rejecting U-SETUP P2P from ISSI {} to ISSI {} (collision call_id={} state={:?} cause={})",
@@ -975,6 +999,7 @@ impl CcBsSubentity {
             return;
         }
 
+        self.release_quiet_call_of_caller(queue, calling_party.ssi);
         if let Some((active_call_id, state, cause)) = self.setup_collision_cause(calling_party.ssi, None) {
             tracing::info!(
                 "CMCE: rejecting U-SETUP P2P over Brew from ISSI {} (collision call_id={} state={:?} cause={})",
