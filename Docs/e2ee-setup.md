@@ -1,6 +1,6 @@
 # End-to-end encryption (E2EE) for SDS — setup guide
 
-Tightbeam can end-to-end encrypt SDS payloads: the message is protected from
+TETRA Voxcaster can end-to-end encrypt SDS payloads: the message is protected from
 the sending party to the receiving party, so the base station and any bridge
 never see cleartext. This is **SFPG Recommendation 02-aligned, AES-based**, and
 is distinct from the air-interface encryption (AIE: TEA/OTAR) — AIE protects the

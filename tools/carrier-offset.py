@@ -117,7 +117,7 @@ def main():
         print(f"verdict     within the base-station limit (±{tol:.0f} Hz); no change needed")
     else:
         print(f"verdict     {abs(r['offset']):.0f} Hz off: outside the ±{tol:.0f} Hz limit. Sepura radios may still register; Hytera radios will not.")
-        print(f"set         [phy_io.soapysdr] ppm_err = {ppm_new:.2f}   (currently {args.ppm_now:g}), restart the station and measure again")
+        print(f"set         [phy_io.soapysdr] ppm_err = {ppm_new:.2f}   (currently {args.ppm_now:g}), save it and measure again")
     if not args.rtl_ppm:
         print("caveat      the dongle's own error is included; an uncalibrated RTL-SDR can add a few hundred hertz. Pass --rtl-ppm if you know it.")
 

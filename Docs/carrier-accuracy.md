@@ -29,7 +29,7 @@ tools/carrier-offset.py 438.025                 # the station's tx_freq in MHz
 carrier     438.023439 MHz  (-1561 Hz from 438.025000)
 channel     438.0118 … 438.0347 MHz  (22.9 kHz wide, 39 dB above the floor)
 verdict     1561 Hz off: outside the ±88 Hz limit. Sepura radios may still register; Hytera radios will not.
-set         [phy_io.soapysdr] ppm_err = 3.56   (currently 0), restart the station and measure again
+set         [phy_io.soapysdr] ppm_err = 3.56   (currently 0), save it and measure again
 ```
 
 The script sweeps 100 kHz around the nominal frequency in 100 Hz bins, finds the 25 kHz
@@ -46,8 +46,9 @@ dongle with a plain crystal can be ±50 ppm and must be calibrated first (for ex
 
 `ppm_err` under `[phy_io.soapysdr]` (dashboard: Configuration → Hardware RF → PPM) scales
 every tuned frequency by `1 + ppm_err / 1e6`, downlink and uplink alike. A station that
-transmits low needs a positive value: 1.56 kHz low at 438.025 MHz is 3.56 ppm. Set it,
-restart, measure again; aim for under 100 Hz. Then check the radios still register: the
+transmits low needs a positive value: 1.56 kHz low at 438.025 MHz is 3.56 ppm. Set it
+and measure again; aim for under 100 Hz. Since v0.6.9 a saved `ppm_err` retunes the
+running SDR (RX and TX) without a restart. Then check the radios still register: the
 uplink moves by the same amount, so a terminal that was only just inside the station's
 receive window may now be squarely in it.
 

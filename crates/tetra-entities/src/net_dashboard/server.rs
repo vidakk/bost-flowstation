@@ -3410,7 +3410,7 @@ fn http_response_401(mut stream: PrefixedConn) {
     let body = "Unauthorized";
     let resp = format!(
         "HTTP/1.1 401 Unauthorized\r\n\
-         WWW-Authenticate: Basic realm=\"Tightbeam\", charset=\"UTF-8\"\r\n\
+         WWW-Authenticate: Basic realm=\"TETRA Voxcaster\", charset=\"UTF-8\"\r\n\
          Content-Type: text/plain\r\n\
          Content-Length: {}\r\n\
          Connection: close\r\n\
@@ -3574,6 +3574,14 @@ fn handle_connection(
         drain_http_headers(&mut stream);
         let want_svg = req_line.contains("/favicon.svg");
         serve_favicon(stream, want_svg);
+        return;
+    }
+
+    // Brand mark for the sidebar and the login page. Public, same as the favicon, so
+    // the login card can show it before a session exists.
+    if req_line.starts_with("GET /assets/brand-mark.png") {
+        drain_http_headers(&mut stream);
+        serve_static_asset(stream, include_bytes!("assets/brand-mark.png"), "image/png");
         return;
     }
 
@@ -8228,7 +8236,7 @@ fn serve_html(mut stream: PrefixedConn, config_path: &str) {
     let _ = stream.write_all(body);
 }
 
-/// Public brand favicon (antenna mark). PNG for Edge/Chrome tab compatibility; SVG optional.
+/// Public brand favicon (servo-skull). PNG for Edge/Chrome tab compatibility; SVG optional.
 fn serve_favicon(mut stream: PrefixedConn, svg: bool) {
     let (ctype, body): (&str, &[u8]) = if svg {
         ("image/svg+xml", crate::net_dashboard::html::FAVICON_SVG.as_bytes())

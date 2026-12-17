@@ -10,7 +10,7 @@ pub const GIT_HASH: &str = git_version::git_version!(
 );
 
 /// Product branding for this fork (UI / banners).
-pub const PRODUCT_NAME: &str = "Tightbeam";
+pub const PRODUCT_NAME: &str = "TETRA Voxcaster";
 
 /// Next product name after the rebrand (announced in OTA bridge / README).
 pub const PRODUCT_NAME_NEXT: &str = "PTBS";

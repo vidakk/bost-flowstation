@@ -11,7 +11,7 @@ use super::server_notice::{Stage as NoticeStage, View as NoticeView};
 /// Cached, human-readable identity of this station, shown in every alert footer.
 #[derive(Debug, Clone)]
 pub struct StationInfo {
-    /// e.g. "Tightbeam · MCC 901 / MNC 9999 · LA 1 · CC 3"
+    /// e.g. "TETRA Voxcaster · MCC 901 / MNC 9999 · LA 1 · CC 3"
     pub label: String,
 }
 

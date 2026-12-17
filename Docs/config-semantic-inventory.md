@@ -1,5 +1,12 @@
 # Inventario semántico de `config.toml` (FlowStation 0.4 / schema 0.6)
 
+> The restart column is the v0.4 boot behaviour. Since v0.6.9 many of those
+> fields apply live (`ppm_err`, gains, antennas, Brew, and others). What
+> applies live now: [`architecture.md`](architecture.md). This inventory is
+> kept as the field list from schema 0.6.
+
+
+
 Mapa campo → significado → grupo de perfil → restart. Fuente: `crates/tetra-config` + `example_config/config.toml`.
 
 ## Modelo de perfiles (BTS Mia → FlowStation)

@@ -1,6 +1,6 @@
 # WAP packet data (SNDCP) — setup guide
 
-Tightbeam can serve **WAP** to a packet-data-capable TETRA radio (e.g. a
+TETRA Voxcaster can serve **WAP** to a packet-data-capable TETRA radio (e.g. a
 Motorola MXP600 with the Openwave browser). Once configured, a radio can:
 
 - activate a **PDP context** (packet-data session), authenticated with CHAP,

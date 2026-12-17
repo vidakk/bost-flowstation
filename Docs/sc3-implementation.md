@@ -1,6 +1,6 @@
 # SC3 DCK/CCK – experimenteller Stand r4 vom 09.11.2026
 
-> English summary: security class 3 (per-radio DCK, common CCK, TEA2, no GCK) as contributed in revision sc3-r4, merged into Bost FlowStation 0.5.6. Single cell only: a config with SC3 and `[[cells]]` is refused, and an SC3 station does not offer roaming between stations to the Brew server. The notes below are the contributor's (German).
+> English summary, corrected against the tree at v0.8.1. Security class 3 (per-radio DCK, common CCK, no GCK) as contributed in revision sc3-r4, merged into 0.5.6. `SC3_REVISION` is still `sc3-r4`. A class 3 cell must be alone in its network: another cell of that same network is refused (`SC3_SINGLE_CELL` in `tetra-config`). A class 3 cell on its own `[networks]` entry next to other networks is accepted. An SC3 station does not offer roaming between stations to the Brew server (`handles_handover` in `net_brew/worker.rs`). The v0.8.0 changelog records later SC3 fixes (lost registration acknowledgement, presence check no longer re-keys every answer, clear registration refused) and says those four are simulated, not tested on air. The notes below are the contributor's, in German, and describe r4 as it was written; where they disagree with this paragraph, this paragraph is the later rule.
 
 Diese Erweiterung ergänzt die bestehende SC2-Implementierung um SC3 ohne GCK.
 Zielkonfiguration: eine Zelle/Location Area, TEA2, individuell provisioniertes K,

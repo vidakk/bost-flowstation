@@ -210,6 +210,6 @@ Groups bridged between the networks (talkgroup pools on the brew-server) work in
   that offers `mni` the server is told (see above).
 - A network reached `via` with more than one cell announces only its home cell in
   `SERVICE_BTS_INFO`.
-- On-air validation: this has been exercised in unit and integration tests only. The first live
-  check is two carriers on different MNIs, a radio with both networks programmed, and switching
-  networks on the radio while the Cells card shows which cell it registers on.
+
+The 2026-11-07 field check above covers ITSI attach on a `via` cell (MTP6650, 901/1638
+through a 901/9999 server). The three items in this list are still open.

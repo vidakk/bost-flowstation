@@ -872,7 +872,7 @@ mod tests {
     }
 
     fn test_snapshot() -> wap_status::WapStatusSnapshot {
-        wap_status::WapStatusSnapshot { title: "Tightbeam".into(), version: "v0.5.4".into(), state: "ON AIR".into(), health: "OK".into(), ..Default::default() }
+        wap_status::WapStatusSnapshot { title: "TETRA Voxcaster".into(), version: "v0.5.4".into(), state: "ON AIR".into(), health: "OK".into(), ..Default::default() }
     }
 
     // ---- §5.3 PDCH channel allocation ----
@@ -968,7 +968,7 @@ mod tests {
         assert_eq!(udp.src_port, 9200);
         assert_eq!(udp.dst_port, 49152, "ports swapped");
         let body = String::from_utf8_lossy(udp.payload);
-        assert!(body.contains("Tightbeam"), "rendered status page");
+        assert!(body.contains("TETRA Voxcaster"), "rendered status page");
     }
 
     #[test]

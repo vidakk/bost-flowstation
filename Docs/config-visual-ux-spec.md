@@ -1,5 +1,11 @@
 # Spec UX — Configurador visual y perfiles
 
+> Sketch for FlowStation v0.4. Apply no longer always restarts: a save that
+> the station can take in place does. Current behaviour is in the README
+> (Config, live settings) and [`architecture.md`](architecture.md).
+
+
+
 Inspirado en `BTS Mia/bts-web/static/settings.html`, integrado en el dashboard FlowStation v0.4 (`page-config`).
 
 ## Objetivos

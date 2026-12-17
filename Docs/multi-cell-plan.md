@@ -1,7 +1,11 @@
 # Multi-cell (N SDRs, one station) — implementation plan
 
-Status: **implemented in v0.5.0**, not yet validated on air — see
-[`multi-cell-status.md`](multi-cell-status.md). Goal: one `bluestation-bs` process drives N SDRs, each SDR
+Status: phases 1–6 below were **implemented in v0.5.0**. Phases 7 (several cells on one SDR)
+and 7b (per-cell security) shipped later; the v0.6.7 notes still call them provisional on
+air. The current wiring is [`architecture.md`](architecture.md). The phase sections are the
+design as written and are not rewritten when later code moves past them.
+[`multi-cell-status.md`](multi-cell-status.md) is the snapshot from 6 November 2026 (v0.5.6).
+The changelog does not record an on-air pass of multi-cell. Goal: one `bluestation-bs` process drives N SDRs, each SDR
 being one TETRA cell (optionally dual-carrier), sharing one subscriber database, one set of network
 links (Brew / Asterisk / LST / DAPNET / Telegram) and one dashboard, with group calls spanning cells
 and radios roaming between cells.

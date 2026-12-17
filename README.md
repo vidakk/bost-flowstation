@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="contrib/logo/bost_flowstation_header.png" alt="Tightbeam" width="420"/>
+<img src="contrib/logo/bost_flowstation_header.png" alt="TETRA Voxcaster" width="420"/>
 
 ### Software-defined TETRA base station (fork), built in Rust for Raspberry Pi.
 
@@ -10,15 +10,15 @@
 
 </div>
 
-## What is Tightbeam?
+## What is TETRA Voxcaster?
 
-**Tightbeam** is a fork of [bost-flowstation](https://github.com/Aitorrio/bost-flowstation) by **Aitor, EA4HBL**. bost-flowstation is a fork of [FlowStation](https://github.com/razvanzeces/flowstation) by **Razvan Zeces / YO6RZV**, itself built on [tetra-bluestation](https://github.com/MidnightBlueLabs/tetra-bluestation). Tightbeam is the display name of this tree. It is focused on **easy Raspberry Pi installs** and **day-to-day operation from the web dashboard** — without living in SSH and `config.toml`. The name does not replace the upstream copyright or the contributors listed under [Credits](#credits).
+**TETRA Voxcaster** is a fork of [bost-flowstation](https://github.com/Aitorrio/bost-flowstation) by **Aitor, EA4HBL**. bost-flowstation is a fork of [FlowStation](https://github.com/razvanzeces/flowstation) by **Razvan Zeces / YO6RZV**, itself built on [tetra-bluestation](https://github.com/MidnightBlueLabs/tetra-bluestation). TETRA Voxcaster is the display name of this tree. It is focused on **easy Raspberry Pi installs** and **day-to-day operation from the web dashboard** — without living in SSH and `config.toml`. The name does not replace the upstream copyright or the contributors listed under [Credits](#credits).
 
 The upstream branch is **`main`**. Some changes in this tree were pulled from **`beta`**; those stay attributed to `beta`, and `beta` is not the upstream branch.
 
 **Tested hardware:** LimeSDR Mini 2.0 · SXceiver · µCell BB · Ettus USRP B210 (and XC7K325T clones) · Motorola MXP600 · Motorola MTM800E · Motorola MTM5400 · Motorola MTP850 · Sepura STP9000 · Sepura SRG3500 · Sepura SRG3900 · Sepura SC2229
 
-> Protocol details, Brew theory, Asterisk/DAPNET/GeoAlarm and upstream bug history live in the [original FlowStation README](https://github.com/razvanzeces/flowstation/blob/main/README.md). This page documents **what this fork adds** and **how to run it**.
+> Protocol details, Brew theory, Asterisk/DAPNET/GeoAlarm and upstream bug history live in the [original FlowStation README](https://github.com/razvanzeces/flowstation/blob/main/README.md). This page documents **what this fork adds** and **how to run it**. How the process is built: [`Docs/architecture.md`](Docs/architecture.md).
 
 ---
 
@@ -55,13 +55,13 @@ The upstream branch is **`main`**. Some changes in this tree were pulled from **
 | **RX gain calibration** *(new in v0.5.9)* | RF page sweeps LNA and PGA on the live SDR (SX1255/SX1257, LimeSDR) and measures noise floor and LO/DC leak per step |
 | **Per-ISSI home mode text** *(new in v0.5.14)* | An individual text per listed radio while it is registered, resend time in seconds |
 | **WireGuard and sensor graphs** *(new in v0.6.0)* | Tunnel and peers set up on the Network tab; System tab graphs for power, temperatures and voltages |
-| **Telegram alerts** | Radio connect / disconnect, radio dropped (T351), LIP, Brew backhaul, station health and warnings to a Telegram chat; optional "System IP info" *(v0.7.0)*; at most one retransmission warning per radio every 10 minutes *(unreleased)* |
+| **Telegram alerts** | Radio connect / disconnect, radio dropped (T351), LIP, Brew backhaul, station health and warnings to a Telegram chat; optional "System IP info" *(v0.7.0)*; at most one retransmission warning per radio every 10 minutes *(v0.8.1)* |
 | **System page: board, CPU and power supply** *(new in v0.8.0)* | Board, core and clock on a Raspberry Pi, under-voltage and throttling, Pi 4 core and SDRAM voltages |
 | **Presence check** *(off by default since v0.7.0)* | Optional check of silent radios (`presence_check_secs`); the dashboard warns after login while it runs; see [Radio presence](Docs/radio-presence.md) |
-| **Stun and unstun from the Brew server** *(unreleased)* | Temporary disabling of a radio (D-DISABLE / D-ENABLE, Brew `ms-disable`) |
-| **Brew server update notice** *(unreleased)* | A planned update or restart of the server is one Telegram message and a menu tile instead of an outage alarm (Brew `server-notice`) |
-| **RX alignment in dBm** *(unreleased)* | Receive levels in dBm and as S value from a table measured per cell, also sent to the Brew server (`rssi-dbm`); see [RX alignment](#rx-alignment-levels-in-dbm-and-as-s-value) |
-| **TX signal: ETSI measurement and carrier trim** *(unreleased)* | Vector error and residual carrier per TS 100 392-2 clause 6.6.1.2, and a TX DC offset against the SDR's LO leakage; both off by default; see [TX signal](#tx-signal-etsi-measurement-and-carrier-trim) |
+| **Stun and unstun from the Brew server** *(v0.8.1)* | Temporary disabling of a radio (D-DISABLE / D-ENABLE, Brew `ms-disable`). Not yet tested on air |
+| **Brew server update notice** *(v0.8.1)* | A planned update or restart of the server is one Telegram message and a menu tile instead of an outage alarm (Brew `server-notice`) |
+| **RX alignment in dBm** *(v0.8.1)* | Receive levels in dBm and as S value from a table measured per cell, also sent to the Brew server (`rssi-dbm`); see [RX alignment](#rx-alignment-levels-in-dbm-and-as-s-value) |
+| **TX signal: ETSI measurement and carrier trim** *(v0.8.1)* | Vector error and residual carrier per TS 100 392-2 clause 6.6.1.2, and a TX DC offset against the SDR's LO leakage; both off by default; not yet tested on air or on a spectrum analyser; see [TX signal](#tx-signal-etsi-measurement-and-carrier-trim) |
 
 ---
 
@@ -167,7 +167,7 @@ dongle itself and what the correction does to the uplink: [`Docs/carrier-accurac
 2. Sign in with `admin` / `1234` (change them later under **System → Account**).
 
 <p align="center">
-  <img src="Docs/screenshots/01-login.png" alt="Tightbeam login screen" width="420"/>
+  <img src="Docs/screenshots/01-login.png" alt="TETRA Voxcaster login screen" width="420"/>
 </p>
 
 3. If setup is incomplete, the **Setup** wizard opens automatically (also available from the sidebar).
@@ -256,9 +256,12 @@ every one checked against independent test vectors:
 - **Encryption (class 3, experimental):** each radio gets its own derived cipher key (DCK) from
   authentication with its K (mutual authentication too); group downlinks use a common cipher key
   (CCK) the station delivers sealed (TA31/TA32) with the location update accept and on request,
-  and the Security page can send it again. No GCK, no CCK rotation. Class 3 runs on a single
-  cell: a config with `[[cells]]` is refused, and a class 3 station offers no roaming between
-  stations to the Brew server (a radio from another station registers and authenticates again).
+  and the Security page can send it again. No GCK, no CCK rotation. A class 3 cell has to be
+  alone in its network: another cell of that same network is refused. Put it on its own
+  `[networks]` entry, or stay on class 1 or 2. A class 3 station does not offer roaming
+  between stations to the Brew server (the derived key stays on the station that authenticated
+  the radio; a radio from another station registers and authenticates again). TEA5–TEA7 are
+  implemented and not offered; see [`Docs/aie-set-b-plan.md`](Docs/aie-set-b-plan.md).
   See [`Docs/sc3-implementation.md`](Docs/sc3-implementation.md).
 - **Over-the-air rekeying (OTAR):** **Send SCK** next to a radio's key delivers the SCK sealed
   under that radio's K (clause 4.5.2); the radio's answer appears under the key. Leave
@@ -325,9 +328,9 @@ The multi-cell engine for this (`SdrHub`, shared SDR opening, per-cell security 
   rx_freq = 433125000
   ```
 
-  Rules: up to 8 cells (ids 1-7 plus the primary), every carrier unique, same `freq_band` and `custom_duplex_spacing`, and every cell (the primary too) names its own SDR `device`. See the commented example at the end of [`example_config/config.toml`](example_config/config.toml).
+  Rules: up to 8 cells (ids 1-7 plus the primary), every carrier unique, same `freq_band` and `custom_duplex_spacing`. Each cell names the SDR `device` it uses. Cells that name the same device share that SDR (one sample clock; see [Several cells on one SDR](#several-cells-on-one-sdr-v067)). A cell on its own radio names a different device. See the commented example at the end of [`example_config/config.toml`](example_config/config.toml).
 
-### Switching an SDR off and on *(unreleased)*
+### Switching an SDR off and on *(v0.7.0)*
 
 Every SDR that does not carry the primary cell has an **On/Off** switch on the Cells page. **Off** takes its cell(s) off the air and closes only that SDR; the station, its other cells, the dashboard and the network links keep running. **On** opens only that SDR again. No restart, no driver reload.
 
@@ -337,7 +340,7 @@ Every SDR that does not carry the primary cell has an **On/Off** switch on the C
 
 ### What linking gives you
 
-Cells are **linked** when Brew or LST Dispatch is enabled; without either, each cell runs on its own.
+Cells of one network are **linked** when that network has a Brew link, when LST Dispatch is on, or when `[networks]` is set and the network has two or more cells (a network with no core is then switched inside the station). A switched-off extra cell still counts, so switching it off does not rewire the station. One cell, and a second cell with no Brew, no LST and no `[networks]`, each run on their own. Asterisk on a linked station is wrapped by the site relay; without a link it stays on the primary.
 
 - **Group calls** — from the network or from any radio — reach every cell with members of the group. One talker per group across all cells; an emergency call takes the floor from a normal one.
 - **Individual calls and SDS** work between radios on different cells; group SDS reaches members on every cell. Only traffic for nobody on site goes out to Brew, and talkgroups in `local_ssi_ranges` link the cells without ever reaching Brew.
@@ -354,7 +357,7 @@ Cells are **linked** when Brew or LST Dispatch is enabled; without either, each 
 
 ### Dashboard and telemetry
 
-The **Infrastructure** page (left menu) edits everything about moving between cells in one place: the Cells card (add or remove a cell, moved here from Home), location area per cell, reselection thresholds and hysteresis, minimum access level, migration, presence check, and each cell's own neighbour list (`[[cells.cell_info.neighbor_cells_ca]]` for extra cells; without one a cell advertises only the station's cells). It also shows each cell's global id and which roaming extensions the Brew server offers. With a brew-server that offers `cell-directory` it lists the other stations' cells (online or offline), names each neighbour entry after the server cell it matches, warns when that cell does not list this one back or broadcasts other levels or services than the entry says, and fills a new neighbour in from the list.
+The **Infrastructure** page (left menu) edits moving between cells: the Cells card lists the cells and links to the **Cells** page (add, edit and remove moved there in v0.6.7), location area per cell, reselection thresholds and hysteresis, minimum access level, migration, presence check, and each cell's own neighbour list (`[[cells.cell_info.neighbor_cells_ca]]` for extra cells; without one a cell advertises only the station's cells). It also shows each cell's global id and which roaming extensions the Brew server offers. With a brew-server that offers `cell-directory` it lists the other stations' cells (online or offline), names each neighbour entry after the server cell it matches, warns when that cell does not list this one back or broadcasts other levels or services than the entry says, and fills a new neighbour in from the list.
 
 
 The registered-radios table shows every cell's radios with a C0/C1… badge, the Calls page includes calls on every cell, and telemetry carries each radio's cell (`MsCell` event).
@@ -367,7 +370,7 @@ The registered-radios table shows every cell's radios with a C0/C1… badge, the
 - Within one location area an individual SDS, or a call from another radio of the station, to an idle radio goes to the cell it last registered on, until its next transmission or presence check moves it.
 - CPU and USB/network bandwidth for several SDRs on one Pi are untested; start with two cells.
 
-Design notes and per-phase status: [`Docs/multi-cell-plan.md`](Docs/multi-cell-plan.md).
+How the cells are wired: [`Docs/architecture.md`](Docs/architecture.md). Design notes, phase by phase: [`Docs/multi-cell-plan.md`](Docs/multi-cell-plan.md). The status note [`Docs/multi-cell-status.md`](Docs/multi-cell-status.md) is the snapshot from 6 November 2026 (v0.5.6), not the later tree.
 
 ### Several networks in one station
 
@@ -646,12 +649,12 @@ DAPNET, Snom, GeoAlarm and the rest of the Asterisk setup are in the upstream do
 - **David Harcus, MM7FDM** — TETRA authentication (TAA1), TEA2/TEA3, SCK OTAR, the Security dashboard page, USRP B210 support, the WAP packet-data (SNDCP) gateway with its live status page, end-to-end encryption (E2EE) of SDS, and individual call handover between the cells of a multi-cell station (PR #30).
 - **Sebastian, OE4SXM** ([sebastianmadl](https://github.com/sebastianmadl)) — roaming between stations over Brew (group and individual calls across stations, announced and unannounced cell reselection), multi-cell roaming (individual calls with the network follow the radio between cells, built on David's PR #30; cells sharing a location area; multi-cell stations roaming with other stations), the Infrastructure dashboard page (formerly Roaming / Cells) with the Brew server's cell list, configurable minimum access level and migration flag, group access and RX only from the Brew server, Multi Network, Fleet Control (station side), several cells on one SDR: the implementation in the dashboard (Cells page) and the rework of the configuration (SDR modes one cell / multi-carrier / multi-cell, computed centre frequencies, sample rate field, networks without a cell), live configuration beyond the first reload (ETSI review, live SDR gains and ppm, cell rebuild on an identity change, cells added and removed live, announced security changes, Brew waiting for calls, Fleet Control applied live), the SDR On/Off switch, the Fleet Control RF kill switch, text SDS to a talkgroup between stations (`group-sds`), groups where only listed radios talk (`talk_issis`), emergency calls end to end and the emergency ended at the radio (`emergency-end`), pre-coded status messages between stations and cells with acknowledgement (`status-msg`), text SDS kept while the Brew server is away (`sds-time`), the SC3 key change and SC1 authentication fixes, the presence check off by default with its warning after login and the follow-up checks of a signed-off radio, the System page CPU, clock and power supply on a Raspberry Pi, Telegram "System IP info" and limited retransmission warnings, the Brew server update notice (`server-notice`), guests and own radios in one group on a station with its own MCC/MNC, "Apply & Restart" keeping the live config, RX alignment (levels in dBm and S value from a measured table, `rssi-dbm`), the ETSI TX measurement and TX DC offset trim with the SDR++ trim guide, the complete German dashboard translation and umlauts in the SDS log, config saves that are checked against the current file and keep comments and hand-written settings (Config page, Infrastructure, Setup, profiles, Fleet Control), the call end on the Brew server when the call timeout cuts an over, English changelog.
 - **Chris, DN9CHO** ([dn9cho](https://github.com/dn9cho)) — APRS weather station reports from aprs.fi on the radio (`APRSWX` SDS command, on request or as a periodic send, configurable live in the WX card of the dashboard), plus fixes for group calls cut off after six minutes and for radios scanning more than 12 groups.
-- **AI assistance** — Claude (Anthropic) and Grok (xAI) helped with implementation, the Tightbeam name and mark, and documentation. That does not replace the people named above.
+- **AI assistance** — Claude (Anthropic) and Grok (xAI) helped with implementation, the TETRA Voxcaster name and mark, and documentation. That does not replace the people named above.
 
 ---
 
 ## License
 
-Copyright in the Cargo workspace authors and in the Debian package metadata stays **Razvan Zeces / FlowStation.Dev**. Tightbeam is the display name of this fork.
+Copyright in the Cargo workspace authors and in the Debian package metadata stays **Razvan Zeces / FlowStation.Dev**. TETRA Voxcaster is the display name of this fork.
 
 The workspace `license` field in `Cargo.toml` is MIT. The [`LICENSE`](LICENSE) file in this repository is the Apache License 2.0 text, and `crates/tetra-security` is Apache-2.0 because its known-answer vectors and the independent TEA/TAA1 notes follow Midnight Blue's [TETRA_crypto](https://github.com/MidnightBlueLabs/TETRA_crypto) (Apache-2.0).

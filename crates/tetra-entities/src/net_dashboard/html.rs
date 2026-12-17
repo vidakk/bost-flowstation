@@ -1,30 +1,14 @@
 //! Dashboard SPA / login HTML (embedded).
 
-/// Favicon SVG — tight-beam mark, fixed colours for browser tabs.
-pub const FAVICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#090d14"/>
-  <svg x="1.2" y="9.2" width="29.6" height="14.2" viewBox="168 258 316 152">
-    <defs>
-      <linearGradient id="tb-fav-beam" x1="239.5" y1="360" x2="467" y2="360" gradientUnits="userSpaceOnUse">
-        <stop offset="0" stop-color="#00c9b0"/>
-        <stop offset="1" stop-color="#01a0f9"/>
-      </linearGradient>
-    </defs>
-    <g fill="none" stroke-linecap="round" stroke-linejoin="round">
-      <path d="M 233.37 277.13 A 52 52 0 0 0 187.55 345.07" stroke="#00c9b0" stroke-width="13"/>
-      <path d="M 228.98 299.06 A 31 31 0 0 0 207.87 339.60" stroke="#00c9b0" stroke-width="13"/>
-      <path d="M 239.5 325 V 397" stroke="#00c9b0" stroke-width="15"/>
-      <path d="M 239.5 360 H 467" stroke="url(#tb-fav-beam)" stroke-width="15"/>
-    </g>
-  </svg>
-</svg>"##;
+/// Favicon SVG — servo-skull, fixed colours for browser tabs.
+pub const FAVICON_SVG: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><image width="32" height="32" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAIAAAD8GO2jAAAEjUlEQVR42rVWS2hcVRg+/3ncR2buJDOTpJlMakkfPlqbWo19EBJqLaL4Kiq4KK2gUHFXRFAoiIIuXLhwpwiCi4IrQaqI1IhSQQRdpLV2EjWTNJMxSafzftx7zj3nd5HtzKSx7d2f/7v//3+PH1yvn9zJj97CW7zDAEwQyjaE+T8AAMQoZd83RtPbMAwJwG0GQCbCSAL6+pLjD2rg0LWJTQMYJM6+hzC1dWDPPaE2CPQ2jggw1Kx/KLV/L2NAtPYLN0ArQrqNiG+mPkGjecRtSqXqjcLFX6FaoLDBlvnmSM2ZLJedWExwcEtryijsuuFNjAgAKAWg1DKalUpkbZmTkBHYkKb8ZkoDgJJKSkUI2toUp6fRb1LWj0Rv+HwDAEapVEpKNTKSGtu9KzS4cr3MLSts1i0GNWUYFwS7NQFdvIhS2mi0tmzpf/et1x6dOjCS3vLbzNw7H3wiNdqRWK10I7O41CwWBcUuELxb9WbzqSceOX3q+WNT4/V6MwyCcqniB7IVhNVqYLnOvl3b5q/WViuBYNAJgwm7p231VqN5ZOrgZx+9HelxOKWEwPVi5dNzX1dqdakMUOr7MqwVDo7a86utUBvoQKf2LDLGcMs6+/oryT6v5QfVRsu2RblSzfw1zwARNQIQDGcXVn+Zq0ajUeisNdr29/2WP75/z87RbfWG35/o1doEgdxz9+jZMy+HmhCAdXk5jpUvq5AK23U77aEdAACG6v57t/tB0AoC27YcWxhEbYzrOIKGFEMCVCqpjWFa0+FhmkqhUm1ttZPQTDweu3zlzx9+/r3Xi3DOtF6nvJZGaKRGhxbnlhA2M8A4QkdBt2ERIhJmz85lr2Wzu/eOcWG5tqON0Ua3Wn4zUIl4QiqlLBH09daCBqHd9MzbGTIyzhaWVnpj0TNHDpaLhSuz/3g9djyRLFfr2uBSbimfW1Eq6PGiDAQ1ukvmtO/AssTVuezjRycu/3HlpVc/v/ZvIe65J44fcWMD2fkFJyh9+MxAKN33p+u+RjSIBjdndoyxoFGNRuzz3/6Umc0KYS0vr9V9c2h8TANNx9jp7cGJrX7cBisaU9mszuWIaO8ZvK27Ga2jXuzwgQcC3//qm+kw1EPDQ8effmy1UE0PJpfW/Be+qDc1lEhMMGg2fdo513g7HUC91jx2dOLUi0+WKg3X7clkMpOH94+kh589+cb2HTsHUnfNaGJZLBGR+Xw+GvWqlUonHrWxCkQUQiwuLqcHPWZaDlYSnjMxOXXuywvfX/jRi8VsN+rZhALL5ZYNaiRESbk5swNCEMib7308mu73ItbJ544NDSal3xpKpQCIMVqaMJfPyVBxRhu1WmcZdDC7dcMgSJgOLmXybo8zOfHw0clDyWTfzGw+O/+3MVpJn6MKpOx+F3UOHERDSDzmFls0PjC0cC3veVWtSRD4O7YOVmv1iG0A2FLFdA/NbomGiCslnxA8/93FQrEsBM/lr/v1Yio9sJBbcUATANzoQIXu17U2SIEYg9IPCEHgTHAulXZsgQQIIRRuDWDdZdZPCkIAERERgBiDcHMX9n+nuE7lrhp9qQAAAABJRU5ErkJggg=="/></svg>"##;
 
 pub const DASHBOARD_HTML: &str = r#"<!DOCTYPE html>
 <html lang="es" data-uisize="m" data-theme="light">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>TETRA {{PRODUCT_NAME}}</title>
+<title>{{PRODUCT_NAME}}</title>
 <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="shortcut icon" href="/favicon.ico">
@@ -194,14 +178,11 @@ body{
 }
 .logo-row{display:flex;align-items:center;gap:10px;}
 .logo-icon{
-  width:32px;height:32px;border-radius:8px;
-  background:linear-gradient(135deg, rgba(0,135,106,0.14) 0%, rgba(21,101,192,0.14) 100%);
-  border:1px solid rgba(0,135,106,0.30);
+  width:28px;height:64px;
   display:flex;align-items:center;justify-content:center;
   flex-shrink:0;
-  box-shadow:0 4px 12px -6px rgba(0,135,106,0.35);
 }
-.logo-icon svg{width:28px;height:18px;display:block;}
+.logo-icon img{height:64px;width:auto;display:block;}
 .logo-text{
   overflow:hidden;white-space:nowrap;
   transition:opacity 0.15s;
@@ -4212,19 +4193,8 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
 <nav id="sidebar">
   <div class="sidebar-logo">
     <div class="logo-row">
-      <div class="logo-icon" aria-hidden="true" title="Tightbeam">
-        <svg viewBox="168 258 316 152" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round">
-          <defs>
-            <linearGradient id="tb-side-beam" x1="239.5" y1="360" x2="467" y2="360" gradientUnits="userSpaceOnUse">
-              <stop offset="0" stop-color="var(--accent)"/>
-              <stop offset="1" stop-color="var(--accent2)"/>
-            </linearGradient>
-          </defs>
-          <path d="M 233.37 277.13 A 52 52 0 0 0 187.55 345.07" stroke="var(--accent)" stroke-width="13"/>
-          <path d="M 228.98 299.06 A 31 31 0 0 0 207.87 339.60" stroke="var(--accent)" stroke-width="13"/>
-          <path d="M 239.5 325 V 397" stroke="var(--accent)" stroke-width="15"/>
-          <path d="M 239.5 360 H 467" stroke="url(#tb-side-beam)" stroke-width="15"/>
-        </svg>
+      <div class="logo-icon" aria-hidden="true" title="TETRA Voxcaster">
+        <img src="/assets/brand-mark.png" alt="">
       </div>
       <div class="logo-text">
         <div class="logo-name">{{PRODUCT_NAME}}</div>
@@ -5114,7 +5084,7 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
 
     <!-- ── RF ── -->
     <!-- Live TX DSP monitor — works on any SDR because the analysis is done on the
-         complex baseband samples Tightbeam generates internally, BEFORE they reach
+         complex baseband samples TETRA Voxcaster generates internally, BEFORE they reach
          the radio. We do not rely on receive-side feedback. -->
     <div class="page" id="page-rf">
 
@@ -5510,7 +5480,7 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
               <label class="sw-row"><span class="sw-text"><span data-i18n="ui_notify_telegram">Notify Telegram</span></span><span class="sw"><input type="checkbox" id="snom-notify-telegram"><i></i></span></label>
               <div class="h-form-pair" style="margin-top:10px">
                 <label class="h-flabel"><span data-i18n="ui_title_prefix">Title prefix</span></label>
-                <input type="text" id="snom-title-prefix" class="form-input" placeholder="Tightbeam">
+                <input type="text" id="snom-title-prefix" class="form-input" placeholder="TETRA Voxcaster">
                 <label class="h-flabel"><span data-i18n="ui_max_text_chars">Max text chars</span></label>
                 <input type="number" id="snom-max-text" class="form-input" min="40" max="2000" placeholder="240">
                 <label class="h-flabel">Timeout (s)</label>
@@ -5745,11 +5715,11 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
               <span class="field-control"><span class="sw"><input type="checkbox" id="geo-enabled"><i></i></span></span>
             </label>
             <div class="field">
-              <span class="field-label" data-i18n="geo_lat">Tightbeam latitude</span>
+              <span class="field-label" data-i18n="geo_lat">TETRA Voxcaster latitude</span>
               <span class="field-control"><input type="number" id="geo-lat" class="form-input" step="0.000001" min="-90" max="90" placeholder="50.775346"></span>
             </div>
             <div class="field">
-              <span class="field-label" data-i18n="geo_lon">Tightbeam longitude</span>
+              <span class="field-label" data-i18n="geo_lon">TETRA Voxcaster longitude</span>
               <span class="field-control"><input type="number" id="geo-lon" class="form-input" step="0.000001" min="-180" max="180" placeholder="6.083887"></span>
             </div>
             <div class="field">
@@ -7982,7 +7952,7 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
       </div>
     </div>
     <div class="setup-wiz-step" data-step="1">
-      <h2 style="margin:0 0 8px;font-size:22px" data-i18n="wiz_welcome_title">Bienvenido a Tightbeam</h2>
+      <h2 style="margin:0 0 8px;font-size:22px" data-i18n="wiz_welcome_title">Bienvenido a TETRA Voxcaster</h2>
       <p style="color:var(--muted);font-size:14px;line-height:1.5;margin:0 0 16px" data-i18n="wiz_welcome_body">
         Este asistente configura el SDR, parámetros RF y el arranque automático.
         El panel web sigue disponible aunque la radio esté apagada.
@@ -8167,7 +8137,7 @@ const LANGS={
     presence_notice_title:'Presence check is on: please switch it off!',presence_notice_body:'This station sends every radio that was silent for {secs} s a D-LOCATION UPDATE COMMAND. That causes trouble with many radios: some show a short loss of signal or register anew at every check, and with authentication a check can start a new authentication. We strongly recommend switching it off.',presence_notice_off:'Switch off now (recommended)',presence_notice_keep:'Keep it on',presence_notice_ack:'I know what I am doing: the presence check can cause errors. If errors occur, I switch it off first.',presence_notice_done_title:'Presence check off',presence_notice_done:'The presence check is now off on every cell (checked on the running station).',presence_notice_still:'The presence check is still on: running {run} s, saved {cfg} s. Set it to 0 on the Infrastructure page.',presence_notice_gone:'When it is off, a radio that loses the connection without signing off stays active on this station until the next periodic registration check signs it off (every {period}).',presence_notice_gone_never:'When it is off, a radio that loses the connection without signing off stays active on this station, because the periodic registration check is off as well (periodic_registration_secs = 0).',presence_period_h:'{n} h',presence_period_min:'{n} min',
     cp_title:'SDRs and their cells',cp_help:'Every cell of this station on one page: which SDR carries it, its carriers, network, location area and encryption. Click a cell to edit it. Networks themselves are set up in the Multi Network card on the Infrastructure page. Saving checks the whole config first and restarts the station.',cp_fs:'Sample rate',cp_hw_edit:'SDR settings',cp_hw_hide:'Hide SDR settings',cp_new:'new',cp_primary:'primary',cp_sec:'Encryption',cp_sec_c1:'Clear (class 1)',cp_sec_c2:'Class 2 · TEA{ksg} · SCK {n}',cp_sec_c3:'Class 3 · TEA{ksg}',cp_sec_station:'station [security]',cp_sec_own:'own settings',cp_sec_inherit:'as cell 0',cp_unsaved:'Changed, not saved yet.',cp_ck_title:'Checks',cp_ck_mixed:'Network {net}: {cells} run different security classes. Cells of one network share the class: put them on different networks or give them the same class.',cp_ck_sc3:'Network {net}: class 3 needs its cell alone in its network ({cells}). Put it on its own network or choose class 1 or 2.',cp_ck_net:'Network {net}: {cells} all run class {c} (keys may differ per cell).',cp_ck_alone:'Network {net}: {cells}, class {c}.',cp_ck_la:'Network {net}: {cells} have different location areas, so radios register on every change between them (TS 100 392-2 clause 18.3.4.7.1a).',cp_ck_unused:'Network {net} is used by no cell: kept in the config, inactive (no Brew link).',cp_ck_fits:'The whole config passes the check and all carriers fit their SDR.',cp_station_title:'Set for the whole station (not per cell)',cp_st_sec:'Subscriber keys, E2EE, registration limits',cp_st_infra:'Networks, Brew links, Multi Network, reselection values',cp_st_cfg:'Band plan, TX power, Brew features, timers',cp_t_radio:'Radio',cp_t_net:'Network & area',cp_t_sec:'Encryption & access',cp_t_nb:'Neighbours',cp_f_sdr:'SDR',cp_f_second:'2nd carrier (optional)',cp_f_la:'Location area (empty = as cell 0)',cp_net_as_primary:'as cell 0 ({net})',cp_unused:'unused',cp_net_hint:'MCC/MNC of the network; one network per cell (TS 100 392-2 table 18.17). Networks no cell uses are kept in the config but stay inactive (no Brew link) until a cell selects them.',cp_net_single:'This station runs one network. More networks are added in the Multi Network card on the Infrastructure page.',cp_la_hint:'Same location area on all cells: radios change cell without registering. Own location area per cell: radios register on every change and station and server always know the exact cell (TS 100 392-2 clause 18.3.4.7.1a).',cp_sec_primary:'Cell 0 uses the station\'s [security] settings. Subscriber keys and E2EE stay on the Security page.',cp_nb_hint:'The same neighbour list as on the Infrastructure page; it is saved on its own (Save neighbours). Reselection values stay on the Infrastructure page.',cp_nb_new:'Save the new cell first; then its neighbours can be edited here.',cp_nb_save:'Save neighbours',cp_apply:'Apply',cp_need_carrier:'A main carrier is needed.',cp_carrier_busy:'Carrier {c} is already used by another cell.',cp_freqs_hint:'The frequencies follow from the band plan; they are shown on the cell tile after the check.',cp_open:'Open the Cells page',cp_infra_cells_help:'Cells are added, moved and edited on the Cells page (carriers, network, location area, encryption, neighbours).',cp_cfg_moved:'Colour code, location area and second carrier of each cell are set on the Cells page. The band plan and the TX/RX frequencies of cell 0 stay here.',cp_sec_moved:'Encryption and access of each cell, cell 0 included, are set on the Cells page. This card edits the station\'s [security]: cell 0 and every cell without its own settings use it.',
     home_mc_dc:'MultiCell / DualCarrier',home_mc_cells:'{n} cells',rf_sdrs_cells:'{s} SDRs · {c} cells',rf_sdrs_title:'SDRs',rf_sdr_tab:'SDR #{n} (Cell {cells})',cp_on:'On',cp_off:'Off',cp_off_title:'Switched off',cp_off_sdr:'SDR (off)',cp_onoff_h:'Switch this SDR and its cells off or on. Applied at once without a restart: only this SDR closes or opens, the station and its other cells keep running.',cp_onoff_dirty:'Save or reload the page first: there are unsaved changes.',cp_off_confirm:'Switch off cell(s) {cells}? Calls on them end and their {n} radio(s) move to another cell or register again. Only this SDR closes; everything else keeps running. The settings are kept.',cp_on_confirm:'Switch cell(s) {cells} on again? Only this SDR opens; everything else keeps running.',cp_onoff_restart:'This cannot be applied live and needs a restart of the station: {why}. Restart now?',sdrs:'Cells',sdr_title:'SDRs and the cells on them',sdr_help:'Pick for every SDR how it runs: one cell, one cell on two carriers (multi-carrier, one cell identity) or several cells (multi-cell, each with its own colour code, location area and network). SDRs in different modes can be combined. The centre frequencies are computed from the carriers. Saving checks the whole config first and restarts the station.',sdr_save:'Save and apply',sdr_add_sdr:'Add SDR',sdr_remove_sdr:'Remove SDR',sdr_scan_found:'{n} SDR(s) found',sdr_mode_single:'One cell',sdr_mode_single_h:'one carrier',sdr_mode_mc:'Multi-carrier',sdr_mode_mc_h:'one cell on two carriers',sdr_mode_cells:'Multi-cell',sdr_mode_cells_h:'several cells, each its own identity',sdr_device:'Device',sdr_rate:'Sample rate (MHz)',sdr_ppm:'Frequency correction (ppm)',sdr_rx_ant:'RX antenna',sdr_tx_ant:'TX antenna',sdr_rx_gains:'RX gains (name=dB, …)',sdr_tx_gains:'TX gains (name=dB, …)',sdr_th_cell:'Cell',sdr_th_main:'Main carrier',sdr_th_second:'2nd carrier',sdr_th_move:'Move to',sdr_second_none:'none',sdr_la_inherit:'as cell 0',sdr_cell_primary:'Cell 0 (primary)',sdr_cell_new:'New cell',sdr_n:'SDR {n}',sdr_has_primary:'primary cell',sdr_confirm_drop:'Keep only one cell on this SDR? {n} cell(s) will be removed when you save.',sdr_max_cells:'At most {n} cells per station.',sdr_problem:'Not saved yet: {e}',sdr_centres:'{n} carriers · TX centre {tx} MHz · RX centre {rx} MHz',sdr_centre_single:'one carrier, the SDR tunes to it',sdr_fits:'fits',sdr_not_ok:'see the message above',sdr_confirm_save:'Save the SDRs and cells? What can change at run time applies at once (a cell with a new colour code, network or carrier is rebuilt, its radios register again); anything else restarts the station.',
-    sys_lang:'Default language',sys_lang_browser:'Browser language (not set)',sys_lang_confirm:'Set {lang} as the station default language? The Tightbeam service restarts (about 20 s off the air).',
+    sys_lang:'Default language',sys_lang_browser:'Browser language (not set)',sys_lang_confirm:'Set {lang} as the station default language? The TETRA Voxcaster service restarts (about 20 s off the air).',
     fleet_off_title:'Switch off Fleet Control?',fleet_off_body1:'Fleet Control will be switched off. The remote management of this base station from the Brew server (updates, restart, maintenance, config changes) is disabled until Fleet Control is switched on again here.',fleet_off_body2:'Are you really sure? The system admin and the fleet managers are notified (entry in the change log of the Brew server).',fleet_off_understood:'I understand',fleet_off_yes:'Yes, switch off',cmd_off_title:'Switch off remote command / control?',cmd_off_body1:'The control channel to the server is switched off when you save. Remote commands (kick, DGNA, SDS, restart) and Fleet Control, the remote management of this base station, stop working until it is switched on again here.',cmd_off_body2:'Are you really sure? The system admin and the fleet managers are notified: Fleet Control is switched off first, which the Brew server logs in its change log.',roam_n_mm_hint:"Empty = this cell's network ({mm})",
     secp_class_locked:"This service requires SC3. To select SC1/SC2, remove --require-sc3 from its start command and restart first.",
     secp_aie_title_v109:"Air-interface encryption",
@@ -8602,7 +8572,7 @@ const LANGS={
     setup_unit_key:'Service unit',setup_helper_key:'Helper',
     setup_installing:'Installing {driver}…',setup_session:'Session expired — log in again, then retry.',
     setup_install_fail:'Install failed',setup_drv_ok:'Driver installed (OK).',
-    wiz_lang_help:'Choose the language of this station. It becomes the default for the dashboard and the login page; each browser can still pick its own in the menu.',wiz_welcome_title:'Welcome to Tightbeam',wiz_welcome_body:'This wizard configures your SDR, RF parameters, and systemd autostart. The dashboard stays available even when the radio is offline.',
+    wiz_lang_help:'Choose the language of this station. It becomes the default for the dashboard and the login page; each browser can still pick its own in the menu.',wiz_welcome_title:'Welcome to TETRA Voxcaster',wiz_welcome_body:'This wizard configures your SDR, RF parameters, and systemd autostart. The dashboard stays available even when the radio is offline.',
     wiz_skip:'Skip with defaults',wiz_continue:'Continue',wiz_back:'Back',wiz_next:'Next',wiz_finish:'Finish',wiz_skip_now:'Skip for now',
     wiz_sdr_title:'Select SDR',wiz_sdr_help:'Scan SoapySDR devices or install a driver (SXceiver / Lime / µCell / USRP / Pluto).',wiz_device_args:'Device args',
     wiz_reboot_title:'Rebooting Pi…',wiz_reboot_body:'µCell needs a reboot so the device-tree overlay can load. The page will come back on its own.',
@@ -8799,11 +8769,11 @@ const LANGS={
     confirm_dgna_delete:'Delete GSSI {gssi}?\nThis will deassign it from all radios and remove it from the local library.',
     confirm_live_sds_clear:'Clear all live SDS broadcasts?',
     wifi_confirm_forget_body:'Forget network “{name}”?',
-    confirm_restart:'Restart Tightbeam?\nAll active calls will be dropped.',
+    confirm_restart:'Restart TETRA Voxcaster?\nAll active calls will be dropped.',
     confirm_shutdown:'The BTS service will be suspended, but you can still access the Dashboard and start the service again from the web UI.\nDo you want to suspend the BTS?',
     confirm_suspend:'The BTS service will be suspended, but you can still access the Dashboard and start the service again from the web UI.\nDo you want to suspend the BTS?',
     confirm_poweroff:'The BTS will power off completely. You will probably need to disconnect and reconnect the power supply to start it again.\nDo you want to fully power off the BTS?',
-    confirm_start:'Start Tightbeam?\nThe service will restart and the page will reload.',
+    confirm_start:'Start TETRA Voxcaster?\nThe service will restart and the page will reload.',
     confirm_logout:'Log out?',
     logout:'Log out',
     top_power_menu:'CONTROL',
@@ -9012,7 +8982,7 @@ const LANGS={
     sys_bts:'BTS Connection',
     cr_original:'© 2026 Razvan Zeces — YO6RZV',
     cr_enhanced:'Enhanced version by Aitor, EA4HBL',
-    geo_lat:'Tightbeam latitude',geo_lon:'Tightbeam longitude',
+    geo_lat:'TETRA Voxcaster latitude',geo_lon:'TETRA Voxcaster longitude',
     telegram:'Telegram',tg_title:'Telegram Alerts',
     tg_help:'Get instant Telegram messages when something happens on the station — a radio attaches or drops, the backhaul goes up or down, a position beacon arrives, or the stack logs a warning/error.',
     tg_enabled:'Enable Telegram alerts',
@@ -9109,22 +9079,22 @@ const LANGS={
     emg_banner_title:'URGENȚĂ ACTIVĂ',integrations:'Integrări',integ_enabled:'Activat',integ_disabled:'Dezactivat',integ_error:'Eroare',system_sec:'Sistem',emg_chip:'URGENȚĂ',bs_label:'BS',emg_clear:'Anulează',confirm_clear_emergency:'Anulezi urgența pentru ISSI {issi}?',
     confirm_kick:'Kick ISSI {issi}?\nTerminalul va fi deînregistrat și forțat să se reconecteze.',
     dgna:'DGNA',dgna_title:'Atribuire dinamică de grup',dgna_modal_title:'⬡ Atribuire dinamică de grup',dgna_issi:'ISSI terminal',dgna_current:'Grupuri curente',dgna_gssi:'Grup (GSSI)',dgna_assign:'Atribuie',dgna_deassign:'Retrage',
-    confirm_restart:'Repornire Tightbeam?\nToate apelurile active vor fi întrerupte.',
-    confirm_shutdown:'Oprire Tightbeam?\nServiciul se va opri și trebuie repornit manual.',
+    confirm_restart:'Repornire TETRA Voxcaster?\nToate apelurile active vor fi întrerupte.',
+    confirm_shutdown:'Oprire TETRA Voxcaster?\nServiciul se va opri și trebuie repornit manual.',
     confirm_logout:'Deconectare?',
     saved:'✓ Salvat — repornire pentru aplicare.',save_fail:'✗ Salvare eșuată',conn_error:'Eroare de conexiune.',
     srvn_run:'Actualizarea serverului Brew este în curs',srvn_rst:'Serverul Brew repornește',srvn_done:'Actualizarea serverului Brew s-a încheiat',srvn_rdone:'Repornirea serverului Brew s-a încheiat',srvn_fail:'Actualizarea serverului Brew a eșuat',srvn_roll:'Actualizarea serverului Brew a fost anulată',
     update:'Update',update_available:'Actualizare disponibilă',update_title:'Update OTA',
     update_confirm:'Descarcă ultima versiune din ramura bost și recompilează?\nServiciul va reporni automat.',
     cr_enhanced:'Versiune îmbunătățită de Aitor, EA4HBL',
-    geo_lat:'Latitudine Tightbeam',geo_lon:'Longitudine Tightbeam',
+    geo_lat:'Latitudine TETRA Voxcaster',geo_lon:'Longitudine TETRA Voxcaster',
     setup:'Setup',setup_sec:'Primul pornire / SDR',setup_title:'Setup',setup_open_wizard:'Deschide asistentul',setup_sdr_title:'Dispozitive SDR',
     setup_scan:'Scanare',setup_install_sx:'Instalează SXceiver',setup_install_lime:'Instalează Lime',setup_install_mucell:'Instalează µCell',setup_install_pluto:'Instalează Pluto',
     setup_enable_rf:'Activează RF și repornește',setup_autostart:'Asigură autostart',setup_mark_done:'Marchează setup finalizat',
     setup_complete_key:'Setup complet',setup_backend_key:'Backend config',setup_device_key:'Device',setup_unit_key:'Unitate systemd',setup_helper_key:'Helper',
     setup_installing:'Se instalează {driver}…',setup_session:'Sesiune expirată — autentifică-te din nou.',
     setup_install_fail:'Instalare eșuată',setup_drv_ok:'Driver instalat (OK).',
-    wiz_welcome_title:'Bun venit la Tightbeam',wiz_welcome_body:'Acest asistent configurează SDR-ul, parametrii RF și autostart-ul systemd. Panoul web rămâne disponibil chiar dacă radio-ul e offline.',
+    wiz_welcome_title:'Bun venit la TETRA Voxcaster',wiz_welcome_body:'Acest asistent configurează SDR-ul, parametrii RF și autostart-ul systemd. Panoul web rămâne disponibil chiar dacă radio-ul e offline.',
     wiz_skip:'Omite cu implicite',wiz_continue:'Continuă',wiz_back:'Înapoi',wiz_next:'Următorul',wiz_finish:'Finalizează',wiz_skip_now:'Omite deocamdată',
     wiz_sdr_title:'Selectează SDR',wiz_sdr_help:'Scanează dispozitive SoapySDR sau instalează un driver (SXceiver / Lime / µCell / USRP / Pluto).',wiz_device_args:'Argumente device',
     wiz_reboot_title:'Se repornește Pi…',wiz_reboot_body:'µCell necesită reboot pentru overlay-ul device-tree. Pagina revine singură.',
@@ -9203,7 +9173,7 @@ const LANGS={
     cells_sec_open:'offen',cells_sec_title:'Sicherheitsklasse und Verschlüsselungsalgorithmus dieser Zelle',
     cp_title:'SDRs und ihre Zellen',cp_help:'Alle Zellen dieser Station auf einer Seite: welches SDR sie trägt, ihre Träger, Netz, Location Area und Verschlüsselung. Zum Bearbeiten auf eine Zelle klicken. Die Netze selbst werden in der Multi-Network-Karte auf der Infrastruktur-Seite angelegt. Beim Speichern wird die ganze Konfiguration geprüft und die Station neu gestartet.',cp_fs:'Sample Rate',cp_hw_edit:'SDR-Einstellungen',cp_hw_hide:'SDR-Einstellungen ausblenden',cp_new:'neu',cp_primary:'Hauptzelle',cp_sec:'Verschlüsselung',cp_sec_c1:'Klar (Klasse 1)',cp_sec_c2:'Klasse 2 · TEA{ksg} · SCK {n}',cp_sec_c3:'Klasse 3 · TEA{ksg}',cp_sec_station:'[security] der Station',cp_sec_own:'eigene Einstellungen',cp_sec_inherit:'wie Zelle 0',cp_unsaved:'Geändert, noch nicht gespeichert.',cp_ck_title:'Prüfung',cp_ck_mixed:'Netz {net}: {cells} laufen in verschiedenen Security Classes. Zellen eines Netzes haben dieselbe Klasse: in verschiedene Netze legen oder dieselbe Klasse geben.',cp_ck_sc3:'Netz {net}: Klasse 3 braucht ihre Zelle allein im Netz ({cells}). In ein eigenes Netz legen oder Klasse 1 oder 2 wählen.',cp_ck_net:'Netz {net}: {cells} laufen alle in Klasse {c} (Schlüssel dürfen pro Zelle verschieden sein).',cp_ck_alone:'Netz {net}: {cells}, Klasse {c}.',cp_ck_la:'Netz {net}: {cells} haben verschiedene Location Areas, Funkgeräte registrieren sich also bei jedem Wechsel zwischen ihnen (TS 100 392-2 Abschnitt 18.3.4.7.1a).',cp_ck_unused:'Netz {net} nutzt keine Zelle: bleibt in der Config, inaktiv (keine Brew-Verbindung).',cp_ck_fits:'Die ganze Konfiguration besteht die Prüfung und alle Träger passen auf ihr SDR.',cp_station_title:'Gilt für die ganze Station (nicht pro Zelle)',cp_st_sec:'Teilnehmerschlüssel, E2EE, Registrierungs-Limits',cp_st_infra:'Netze, Brew-Verbindungen, Multi Network, Reselection-Werte',cp_st_cfg:'Bandplan, Sendeleistung, Brew-Funktionen, Timer',cp_t_radio:'Funk',cp_t_net:'Netz & Area',cp_t_sec:'Verschlüsselung & Zugang',cp_t_nb:'Nachbarn',cp_f_sdr:'SDR',cp_f_second:'2. Träger (optional)',cp_f_la:'Location Area (leer = wie Zelle 0)',cp_net_as_primary:'wie Zelle 0 ({net})',cp_unused:'ungenutzt',cp_net_hint:'MCC/MNC des Netzes; ein Netz pro Zelle (TS 100 392-2 Tabelle 18.17). Netze, die keine Zelle nutzt, bleiben in der Config gespeichert, sind aber inaktiv (keine Brew-Verbindung), bis eine Zelle sie auswählt.',cp_net_single:'Diese Station hat ein Netz. Weitere Netze werden in der Multi-Network-Karte auf der Infrastruktur-Seite angelegt.',cp_la_hint:'Gleiche Location Area auf allen Zellen: Funkgeräte wechseln die Zelle ohne Registrierung. Eigene Location Area pro Zelle: Funkgeräte registrieren sich bei jedem Wechsel, Station und Server kennen immer die genaue Zelle (TS 100 392-2 Abschnitt 18.3.4.7.1a).',cp_sec_primary:'Zelle 0 nutzt die [security]-Einstellungen der Station. Teilnehmerschlüssel und E2EE bleiben auf der Sicherheits-Seite.',cp_nb_hint:'Dieselbe Nachbarliste wie auf der Infrastruktur-Seite; sie wird extra gespeichert (Nachbarn speichern). Die Reselection-Werte bleiben auf der Infrastruktur-Seite.',cp_nb_new:'Die neue Zelle zuerst speichern, dann lassen sich ihre Nachbarn hier bearbeiten.',cp_nb_save:'Nachbarn speichern',cp_apply:'Übernehmen',cp_need_carrier:'Ein Hauptträger ist nötig.',cp_carrier_busy:'Träger {c} nutzt schon eine andere Zelle.',cp_freqs_hint:'Die Frequenzen ergeben sich aus dem Bandplan; nach der Prüfung stehen sie auf der Zellen-Kachel.',cp_open:'Zellen-Seite öffnen',cp_infra_cells_help:'Zellen werden auf der Zellen-Seite angelegt, verschoben und bearbeitet (Träger, Netz, Location Area, Verschlüsselung, Nachbarn).',cp_cfg_moved:'Colour Code, Location Area und zweiter Träger jeder Zelle werden auf der Zellen-Seite eingestellt. Bandplan und TX/RX-Frequenzen von Zelle 0 bleiben hier.',cp_sec_moved:'Verschlüsselung und Zugang jeder Zelle, auch Zelle 0, werden auf der Zellen-Seite eingestellt. Diese Karte bearbeitet [security] der Station: Zelle 0 und jede Zelle ohne eigene Einstellungen nutzen sie.',cells_carrier:'Träger',cells_radios:'{n} Funkgerät(e)',cells_edit:'Bearbeiten',cells_cancel:'Abbrechen',cells_sec_own:'Eigene Sicherheitseinstellungen (aus = [security] der Station)',cells_sec_class:'Security Class',cells_sec_c1:'1 — klar',cells_sec_c2:'2 — statischer Schlüssel (SCK)',cells_sec_c3:'3 — Schlüssel pro Funkgerät (SC3)',cells_sec_ksg:'Algorithmus',cells_sec_sckn:'SCK-Nummer (0-31)',cells_sec_sckvn:'SCK-Version',cells_sec_sck:'SCK (20 Hex-Ziffern)',cells_sec_key_kept:'gesetzt — leer lassen zum Behalten',cells_sec_clear:'Klare Gruppen (GSSIs, mit Komma)',cells_sec_cck:'CCK (20 Hex-Ziffern)',cells_sec_cckid:'CCK-ID',cells_sec_wl:'ISSI-Whitelist (mit Komma)',cells_sec_wlmode:'Whitelist-Modus',cells_sec_auth:'Authentisierung',cells_sec_mutual:'Gegenseitige Authentisierung',cells_sec_note:'Zellen eines Netzes müssen dieselbe Security Class haben; eine klare Zelle neben einer verschlüsselten braucht ein eigenes Netz. Teilnehmerschlüssel und E2EE gelten für die ganze Station. Klasse 3 braucht ihre Zelle allein im Netz.',cfg_colour:'Colour Code',cfg_la:'Location Area',roam_th_network:'Netz',
     home_mc_dc:'MultiCell / DualCarrier',home_mc_cells:'{n} Zellen',rf_sdrs_cells:'{s} SDRs · {c} Zellen',rf_sdrs_title:'SDRs',rf_sdr_tab:'SDR #{n} (Zelle {cells})',rf_cells_note:'SDR wählen, um seine Werte auf dieser Seite zu sehen. Zellen auf einem SDR teilen sie.',cp_on:'Ein',cp_off:'Aus',cp_off_title:'Abgeschaltet',cp_off_sdr:'SDR (aus)',cp_onoff_h:'Dieses SDR mit seinen Zellen aus- oder einschalten. Gilt sofort ohne Neustart: nur dieses SDR wird geschlossen oder geöffnet, die Station und ihre anderen Zellen laufen weiter.',cp_onoff_dirty:'Zuerst speichern oder die Seite neu laden: es gibt ungespeicherte Änderungen.',cp_off_confirm:'Zelle(n) {cells} abschalten? Rufe darauf enden, ihre {n} Funkgerät(e) wechseln in eine andere Zelle oder melden sich neu an. Nur dieses SDR wird geschlossen, alles andere läuft weiter. Die Einstellungen bleiben erhalten.',cp_on_confirm:'Zelle(n) {cells} wieder einschalten? Nur dieses SDR wird geöffnet, alles andere läuft weiter.',cp_onoff_restart:'Das geht nicht live und braucht einen Neustart der Station: {why}. Jetzt neu starten?',sdrs:'Zellen',sdr_title:'SDRs und ihre Zellen',sdr_help:'Für jedes SDR wählen, wie es läuft: eine Zelle, eine Zelle auf zwei Trägern (Multi-Carrier, eine Zellidentität) oder mehrere Zellen (Multi-Cell, jede mit eigenem Colour Code, Location Area und Netz). SDRs in verschiedenen Modi lassen sich kombinieren. Die Mittenfrequenzen werden aus den Trägern berechnet. Beim Speichern wird die ganze Konfiguration geprüft und die Station neu gestartet.',sdr_save:'Speichern und anwenden',sdr_add_sdr:'SDR hinzufügen',sdr_remove_sdr:'SDR entfernen',sdr_scan_found:'{n} SDR(s) gefunden',sdr_mode_single:'Eine Zelle',sdr_mode_single_h:'ein Träger',sdr_mode_mc:'Multi-Carrier',sdr_mode_mc_h:'eine Zelle auf zwei Trägern',sdr_mode_cells:'Multi-Cell',sdr_mode_cells_h:'mehrere Zellen, jede eigene Identität',sdr_device:'Gerät',sdr_rate:'Abtastrate (MHz)',sdr_ppm:'Frequenzkorrektur (ppm)',sdr_rx_ant:'RX-Antenne',sdr_tx_ant:'TX-Antenne',sdr_rx_gains:'RX-Verstärkung (Name=dB, …)',sdr_tx_gains:'TX-Verstärkung (Name=dB, …)',sdr_th_cell:'Zelle',sdr_th_main:'Hauptträger',sdr_th_second:'2. Träger',sdr_th_move:'Verschieben nach',sdr_second_none:'keiner',sdr_la_inherit:'wie Zelle 0',sdr_cell_primary:'Zelle 0 (primär)',sdr_cell_new:'Neue Zelle',sdr_n:'SDR {n}',sdr_has_primary:'Primärzelle',sdr_confirm_drop:'Nur eine Zelle auf diesem SDR behalten? Beim Speichern werden {n} Zelle(n) entfernt.',sdr_max_cells:'Höchstens {n} Zellen pro Station.',sdr_problem:'Noch nicht gespeichert: {e}',sdr_centres:'{n} Träger · TX-Mitte {tx} MHz · RX-Mitte {rx} MHz',sdr_centre_single:'ein Träger, das SDR stimmt direkt darauf ab',sdr_fits:'passt',sdr_not_ok:'siehe Meldung oben',sdr_confirm_save:'SDRs und Zellen speichern? Was zur Laufzeit geht, gilt sofort (eine Zelle mit neuem Colour Code, Netz oder Carrier wird neu aufgebaut, ihre Funkgeräte melden sich neu an); alles andere startet die Station neu.',cells_cell:'Zelle {n}',cells_cc:'Colour Code',cells_remove:'Entfernen',cells_add:'Zelle hinzufügen',
-    sys_lang:'Standardsprache',sys_lang_browser:'Browser-Sprache (nicht gesetzt)',sys_lang_confirm:'{lang} als Standardsprache der Station setzen? Der Tightbeam-Dienst startet neu (ca. 20 s nicht auf Sendung).',
+    sys_lang:'Standardsprache',sys_lang_browser:'Browser-Sprache (nicht gesetzt)',sys_lang_confirm:'{lang} als Standardsprache der Station setzen? Der TETRA Voxcaster-Dienst startet neu (ca. 20 s nicht auf Sendung).',
     fleet_off_title:'Flottenkontrolle ausschalten?',fleet_off_body1:'Die Flottenkontrolle wird deaktiviert. Das Remote-Management dieser Basisstation vom Brew-Server aus (Updates, Neustart, Wartung, Konfigurationsänderungen) ist abgeschaltet, bis die Flottenkontrolle hier wieder eingeschaltet wird.',fleet_off_body2:'Bist du wirklich sicher? Der Systemadmin und die Flottenmanager werden verständigt (Eintrag im Change-Log des Brew-Servers).',fleet_off_understood:'Ich habe verstanden',fleet_off_yes:'Ja, ausschalten',cmd_off_title:'Remote Command / Control ausschalten?',cmd_off_body1:'Beim Speichern wird der Steuerkanal zum Server abgeschaltet. Remote-Befehle (Kick, DGNA, SDS, Neustart) und die Flottenkontrolle, also das Remote-Management dieser Basisstation, funktionieren dann nicht mehr, bis er hier wieder eingeschaltet wird.',cmd_off_body2:'Bist du wirklich sicher? Der Systemadmin und die Flottenmanager werden verständigt: Zuerst wird die Flottenkontrolle ausgeschaltet, das trägt der Brew-Server in sein Change-Log ein.',roam_n_mm_hint:'Leer = Netz dieser Zelle ({mm})',
     maint_title:'Wartung: Es wird an der Basisstation gearbeitet',maint_sub:'Gesetzt von {by} am Brew-Server · endet in {min} min',maint_sub_noby:'Gesetzt am Brew-Server · endet in {min} min',maint_live_title:'Live-Systemupdate: RF an!',maint_live_sub:'Die Station baut eine neue Version und bleibt auf Sendung; danach startet der Dienst neu. Jetzt keine Einstellungen ändern.',
     secp_class_locked:"Dieser Dienst verlangt SC3. Für SC1/SC2 zuerst --require-sc3 aus der Startzeile entfernen und neu starten.",
@@ -9319,7 +9289,7 @@ const LANGS={
     emg_banner_title:'NOTRUF AKTIV',integrations:'Integrationen',integ_enabled:'Aktiviert',integ_disabled:'Deaktiviert',integ_error:'Fehler',system_sec:'System',emg_chip:'NOTRUF',bs_label:'BS',emg_clear:'Löschen',confirm_clear_emergency:'Notruf für ISSI {issi} beenden?',
     confirm_kick:'ISSI {issi} entfernen?\nDas Funkgerät wird abgemeldet und muss sich neu anmelden.',
     dgna:'DGNA',dgna_title:'Dynamische Gruppenzuweisung',dgna_modal_title:'⬡ Dynamische Gruppenzuweisung',dgna_issi:'Funkgerät-ISSI',dgna_current:'Aktuelle Gruppen',dgna_gssi:'Gruppe (GSSI)',dgna_assign:'Zuweisen',dgna_deassign:'Entfernen',
-    confirm_restart:'Tightbeam neu starten?\nAlle aktiven Rufe werden beendet.',
+    confirm_restart:'TETRA Voxcaster neu starten?\nAlle aktiven Rufe werden beendet.',
     confirm_shutdown:'Der BTS-Dienst wird angehalten. Das Dashboard bleibt erreichbar und du kannst den Dienst dort wieder starten.\nBTS anhalten?',
     confirm_logout:'Abmelden?',
     saved:'✓ Gespeichert — Neustart zum Anwenden.',save_fail:'✗ Fehler beim Speichern',conn_error:'Verbindungsfehler.',
@@ -9327,14 +9297,14 @@ const LANGS={
     update:'Update',update_available:'Update verfügbar',update_title:'OTA-Update',
     update_confirm:'Neueste Version vom Kanal {channel} (Branch {branch}) holen und neu bauen?\nDer Dienst startet automatisch neu, wenn ein neuer Build nötig ist.',
     cr_enhanced:'Verbesserte Version von Aitor, EA4HBL',
-    geo_lat:'Tightbeam Breitengrad',geo_lon:'Tightbeam Längengrad',
+    geo_lat:'TETRA Voxcaster Breitengrad',geo_lon:'TETRA Voxcaster Längengrad',
     setup:'Setup',setup_sec:'Ersteinrichtung / SDR',setup_title:'Setup',setup_open_wizard:'Assistent öffnen',setup_sdr_title:'SDR-Geräte',
     setup_scan:'Scannen',setup_install_sx:'SXceiver installieren',setup_install_lime:'Lime installieren',setup_install_mucell:'µCell installieren',setup_install_uhd:'USRP (UHD) installieren',setup_no_sdr:'Keine SDR-Geräte von SoapySDRUtil --find gemeldet.',setup_install_pluto:'Pluto installieren',
     setup_enable_rf:'RF aktivieren & neu starten',setup_autostart:'Autostart sicherstellen',setup_mark_done:'Setup als fertig markieren',
     setup_complete_key:'Setup fertig',setup_backend_key:'Config-Backend',setup_device_key:'Device',setup_unit_key:'Systemd-Unit',setup_helper_key:'Helper',
     setup_installing:'Installiere {driver}…',setup_session:'Sitzung abgelaufen — bitte erneut anmelden und dann noch einmal versuchen.',
     setup_install_fail:'Installation fehlgeschlagen',setup_drv_ok:'Treiber installiert (OK).',
-    wiz_lang_help:'Sprache dieser Station wählen. Sie wird zur Standardsprache von Dashboard und Anmeldeseite; jeder Browser kann im Menü trotzdem eine eigene wählen.',wiz_welcome_title:'Willkommen bei Tightbeam',wiz_welcome_body:'Dieser Assistent konfiguriert SDR, RF-Parameter und systemd-Autostart. Das Dashboard bleibt auch ohne Radio verfügbar.',
+    wiz_lang_help:'Sprache dieser Station wählen. Sie wird zur Standardsprache von Dashboard und Anmeldeseite; jeder Browser kann im Menü trotzdem eine eigene wählen.',wiz_welcome_title:'Willkommen bei TETRA Voxcaster',wiz_welcome_body:'Dieser Assistent konfiguriert SDR, RF-Parameter und systemd-Autostart. Das Dashboard bleibt auch ohne Radio verfügbar.',
     wiz_skip:'Mit Standardwerten überspringen',wiz_continue:'Weiter',wiz_back:'Zurück',wiz_next:'Weiter',wiz_finish:'Fertig',wiz_skip_now:'Vorerst überspringen',
     wiz_sdr_title:'SDR wählen',wiz_sdr_help:'SoapySDR-Geräte scannen oder Treiber installieren (SXceiver / Lime / µCell / USRP / Pluto).',wiz_device_args:'Device-Argumente',
     wiz_reboot_title:'Pi wird neu gestartet…',wiz_reboot_body:'µCell braucht einen Neustart, damit das Device-Tree-Overlay geladen wird. Die Seite kommt von selbst zurück.',
@@ -10173,7 +10143,7 @@ const LANGS={
     wifi_confirm_forget_body:'Netzwerk „{name}“ vergessen?',
     confirm_suspend:'Der BTS-Dienst wird angehalten. Das Dashboard bleibt erreichbar, und der Dienst lässt sich dort wieder starten.\nBTS anhalten?',
     confirm_poweroff:'Die BTS wird komplett ausgeschaltet. Zum Wiedereinschalten muss wahrscheinlich die Stromversorgung getrennt und wieder angesteckt werden.\nBTS wirklich ganz ausschalten?',
-    confirm_start:'Tightbeam starten?\nDer Dienst startet neu und die Seite lädt neu.',
+    confirm_start:'TETRA Voxcaster starten?\nDer Dienst startet neu und die Seite lädt neu.',
     logout:'Abmelden',
     top_power_menu:'STEUERUNG',
     top_power_menu_hint:'Neu starten, anhalten oder ausschalten',
@@ -10567,7 +10537,7 @@ const LANGS={
     wg_save:'Guardar', wg_saved:'Guardado.', wg_apply:'Reiniciar el túnel al guardar (si está activo)', wg_boot:'Iniciar con el sistema',
     wg_unmanaged:'La configuración tiene directivas que este editor no gestiona; al guardar se pierden:', wg_overwrite:'Sobrescribir igualmente',
     sys_history_hint:'Últimos {min} min · mín {lo} · media {avg} · máx {hi}',
-    sys_lang:'Idioma predeterminado',sys_lang_browser:'Idioma del navegador (sin fijar)',sys_lang_confirm:'¿Fijar {lang} como idioma predeterminado de la estación? El servicio Tightbeam se reinicia (unos 20 s fuera del aire).',
+    sys_lang:'Idioma predeterminado',sys_lang_browser:'Idioma del navegador (sin fijar)',sys_lang_confirm:'¿Fijar {lang} como idioma predeterminado de la estación? El servicio TETRA Voxcaster se reinicia (unos 20 s fuera del aire).',
     fleet_off_title:'¿Desactivar el control de flota?',fleet_off_body1:'Se desactiva el control de flota. La gestión remota de esta estación base desde el servidor Brew (actualizaciones, reinicio, mantenimiento, cambios de configuración) queda desactivada hasta que se vuelva a activar aquí.',fleet_off_body2:'¿Seguro? Se avisa al administrador del sistema y a los gestores de flota (entrada en el registro de cambios del servidor Brew).',fleet_off_understood:'Lo he entendido',fleet_off_yes:'Sí, desactivar',cmd_off_title:'¿Desactivar el comando / control remoto?',cmd_off_body1:'Al guardar se desactiva el canal de control hacia el servidor. Los comandos remotos (kick, DGNA, SDS, reinicio) y el control de flota, la gestión remota de esta estación base, dejan de funcionar hasta que se vuelva a activar aquí.',cmd_off_body2:'¿Seguro? Se avisa al administrador del sistema y a los gestores de flota: primero se desactiva el control de flota, y el servidor Brew lo anota en su registro de cambios.',roam_n_mm_hint:'Vacío = la red de esta celda ({mm})',
     "ui_language":"Idioma",
     roaming:'Infraestructura',roam_title:'Celdas, redes, vecinas y roaming',roam_reload:'Recargar',roam_help:'Todo lo que decide cuándo y cómo pasan las radios de una celda a otra: las celdas de esta estación y sus áreas de localización, las celdas vecinas que anuncia cada celda, los valores de reselección y la comprobación de presencia. Al guardar se comprueba toda la configuración y la estación se reinicia.',
@@ -10619,7 +10589,7 @@ const LANGS={
     setup_unit_key:'Unidad systemd',setup_helper_key:'Helper',
     setup_installing:'Instalando {driver}…',setup_session:'La sesión ha caducado. Entra de nuevo y reintenta.',
     setup_install_fail:'No se pudo instalar',setup_drv_ok:'Driver instalado (OK).',
-    wiz_lang_help:'Elige el idioma de esta estación. Será el idioma por defecto del panel y de la página de acceso; cada navegador puede elegir el suyo en el menú.',wiz_welcome_title:'Bienvenido a Tightbeam',wiz_welcome_body:'Este asistente configura el SDR, parámetros RF y el arranque automático. El panel web sigue disponible aunque la radio esté apagada.',
+    wiz_lang_help:'Elige el idioma de esta estación. Será el idioma por defecto del panel y de la página de acceso; cada navegador puede elegir el suyo en el menú.',wiz_welcome_title:'Bienvenido a TETRA Voxcaster',wiz_welcome_body:'Este asistente configura el SDR, parámetros RF y el arranque automático. El panel web sigue disponible aunque la radio esté apagada.',
     wiz_skip:'Omitir con valores por defecto',wiz_continue:'Continuar',wiz_back:'Atrás',wiz_next:'Siguiente',wiz_finish:'Finalizar',wiz_skip_now:'Omitir por ahora',
     wiz_sdr_title:'Seleccionar SDR',wiz_sdr_help:'Escanea dispositivos SoapySDR o instala un driver (SXceiver / Lime / µCell / USRP / Pluto).',wiz_device_args:'Argumentos device',
     wiz_reboot_title:'Reiniciando la Pi…',wiz_reboot_body:'µCell necesita reiniciar para cargar el overlay del device-tree. La página volverá sola.',
@@ -10630,7 +10600,7 @@ const LANGS={
     wiz_rf_title:'Activar RF',wiz_rf_help:'Pone phy_io.backend = SoapySdr, guarda el device y reinicia el servicio.',
     wiz_auto_title:'Arranque automático',wiz_auto_help:'Asegura que la unidad systemd esté enabled para volver tras un reinicio.',
     cr_enhanced:'Versión mejorada por Aitor, EA4HBL',
-    geo_lat:'Latitud Tightbeam',geo_lon:'Longitud Tightbeam',
+    geo_lat:'Latitud TETRA Voxcaster',geo_lon:'Longitud TETRA Voxcaster',
     telegram:'Telegram',tg_title:'Alertas Telegram',
     tg_help:'Recibe mensajes de Telegram al instante cuando pasa algo en la estación: un radio se conecta o se cae, el backhaul sube/baja, llega una baliza de posición, o el stack registra un aviso/error.',
     tg_enabled:'Activar alertas Telegram',
@@ -10827,11 +10797,11 @@ const LANGS={
     confirm_dgna_delete:'¿Eliminar el GSSI {gssi}?\nSe quitará de todas las radios y de la biblioteca local.',
     confirm_live_sds_clear:'¿Borrar todas las difusiones SDS en vivo?',
     wifi_confirm_forget_body:'¿Olvidar la red “{name}”?',
-    confirm_restart:'¿Reiniciar Tightbeam?\nTodas las llamadas activas se interrumpirán.',
+    confirm_restart:'¿Reiniciar TETRA Voxcaster?\nTodas las llamadas activas se interrumpirán.',
     confirm_shutdown:'Se suspenderá el servicio de BTS, pero podrá seguir accediendo al panel Dashboard e iniciar de nuevo el servicio desde WEB.\n¿Desea suspender la BTS?',
     confirm_suspend:'Se suspenderá el servicio de BTS, pero podrá seguir accediendo al panel Dashboard e iniciar de nuevo el servicio desde WEB.\n¿Desea suspender la BTS?',
     confirm_poweroff:'Se apagará la BTS por completo. Es probable que para volver a iniciarla, deba desconectar y conectar de nuevo la alimentación.\n¿Desea apagar por completo la BTS?',
-    confirm_start:'¿Iniciar Tightbeam?\nEl servicio se reiniciará y la página se recargará.',
+    confirm_start:'¿Iniciar TETRA Voxcaster?\nEl servicio se reiniciará y la página se recargará.',
     confirm_logout:'¿Cerrar sesión?',
     logout:'Cerrar sesión',
     prefs_theme:'TEMA',prefs_lang:'IDIOMA',prefs_menu_hint:'Tema e idioma',
@@ -11024,20 +10994,20 @@ const LANGS={
     emg_banner_title:'VÉSZHELYZET AKTÍV',integrations:'Integrációk',integ_enabled:'Engedélyezve',integ_disabled:'Letiltva',integ_error:'Hiba',system_sec:'Rendszer',emg_chip:'VÉSZHELYZET',bs_label:'BS',emg_clear:'Törlés',confirm_clear_emergency:'Vészhelyzet törlése ISSI {issi}?',
     confirm_kick:'ISSI {issi} kizárása?\nA terminál törlésre kerül és újra kell csatlakoznia.',
     dgna:'DGNA',dgna_title:'Dinamikus csoport-hozzárendelés',dgna_modal_title:'⬡ Dinamikus csoport-hozzárendelés',dgna_issi:'Terminál ISSI',dgna_current:'Jelenlegi csoportok',dgna_gssi:'Csoport (GSSI)',dgna_assign:'Hozzárendel',dgna_deassign:'Eltávolít',
-    confirm_restart:'Újraindítja a Tightbeam-t?\nAz összes aktív hívás megszakad.',
-    confirm_shutdown:'Leállítja a Tightbeam-t?\nA szolgáltatást kézzel kell újraindítani.',
+    confirm_restart:'Újraindítja a TETRA Voxcaster-t?\nAz összes aktív hívás megszakad.',
+    confirm_shutdown:'Leállítja a TETRA Voxcaster-t?\nA szolgáltatást kézzel kell újraindítani.',
     confirm_logout:'Kijelentkezik?',
     saved:'✓ Mentve — újraindítás szükséges az alkalmazáshoz.',save_fail:'✗ Mentési hiba',conn_error:'Kapcsolódási hiba.',
     srvn_run:'A Brew szerver frissítése folyamatban',srvn_rst:'A Brew szerver újraindul',srvn_done:'A Brew szerver frissítése befejeződött',srvn_rdone:'A Brew szerver újraindítása befejeződött',srvn_fail:'A Brew szerver frissítése nem sikerült',srvn_roll:'A Brew szerver frissítése visszavonva',
     update:'Frissítés',update_available:'Elérhető frissítés',update_title:'OTA frissítés',
     update_confirm:'Letölti a legújabb verziót a bost ágból és újraépíti?\nA szolgáltatás automatikusan újraindul.',
     cr_enhanced:'Fejlesztett verzió: Aitor, EA4HBL',
-    geo_lat:'Tightbeam szélesség',geo_lon:'Tightbeam hosszúság',
+    geo_lat:'TETRA Voxcaster szélesség',geo_lon:'TETRA Voxcaster hosszúság',
     setup:'Setup',setup_sec:'Első indítás / SDR',setup_title:'Setup',setup_open_wizard:'Varázsló megnyitása',setup_sdr_title:'SDR eszközök',
     setup_scan:'Keresés',setup_install_sx:'SXceiver telepítése',setup_install_lime:'Lime telepítése',
     setup_enable_rf:'RF bekapcsolása és újraindítás',setup_autostart:'Autostart biztosítása',setup_mark_done:'Setup késznek jelölése',
     setup_complete_key:'Setup kész',setup_backend_key:'Config backend',setup_device_key:'Device',setup_unit_key:'Systemd unit',setup_helper_key:'Helper',
-    wiz_welcome_title:'Üdvözöl a Tightbeam',wiz_welcome_body:'Ez a varázsló beállítja az SDR-t, az RF paramétereket és a systemd autostartot. A webes felület rádió nélkül is elérhető.',
+    wiz_welcome_title:'Üdvözöl a TETRA Voxcaster',wiz_welcome_body:'Ez a varázsló beállítja az SDR-t, az RF paramétereket és a systemd autostartot. A webes felület rádió nélkül is elérhető.',
     wiz_skip:'Kihagyás alapértékekkel',wiz_continue:'Tovább',wiz_back:'Vissza',wiz_next:'Következő',wiz_finish:'Kész',wiz_skip_now:'Egyelőre kihagyom',
     wiz_sdr_title:'SDR kiválasztása',wiz_sdr_help:'SoapySDR eszközök keresése vagy driver telepítése (SXceiver / Lime).',wiz_device_args:'Device argumentumok',
     wiz_params_title:'RF / Hálózat / Brew',wiz_params_help:'Használd a Config űrlapokat a teljes szerkesztéshez, vagy tartsd meg az alapértékeket.',
@@ -11117,20 +11087,20 @@ const LANGS={
     emg_banner_title:'紧急状态激活',integrations:'集成',integ_enabled:'已启用',integ_disabled:'已禁用',integ_error:'错误',system_sec:'系统',emg_chip:'紧急',bs_label:'BS',emg_clear:'清除',confirm_clear_emergency:'清除 ISSI {issi} 的紧急状态？',
     confirm_kick:'确定踢下 ISSI {issi}？\n终端将被注销并强制重新注册。',
     dgna:'DGNA',dgna_title:'动态组分配',dgna_modal_title:'⬡ 动态组分配',dgna_issi:'终端 ISSI',dgna_current:'当前组',dgna_gssi:'组 (GSSI)',dgna_assign:'分配',dgna_deassign:'移除',
-    confirm_restart:'确定重启 Tightbeam？\n所有正在进行的通话将被中断。',
-    confirm_shutdown:'确定关闭 Tightbeam？\n服务将停止，需要手动重启。',
+    confirm_restart:'确定重启 TETRA Voxcaster？\n所有正在进行的通话将被中断。',
+    confirm_shutdown:'确定关闭 TETRA Voxcaster？\n服务将停止，需要手动重启。',
     confirm_logout:'确定注销吗？',
     saved:'✓ 已保存 — 重启后生效',save_fail:'✗ 保存失败',conn_error:'连接错误',
     srvn_run:'Brew 服务器正在更新',srvn_rst:'Brew 服务器正在重启',srvn_done:'Brew 服务器更新完成',srvn_rdone:'Brew 服务器重启完成',srvn_fail:'Brew 服务器更新失败',srvn_roll:'Brew 服务器更新已回滚',
     update:'更新',update_available:'有可用更新',update_title:'OTA 在线更新',
     update_confirm:'是否从 bost 分支拉取最新代码并重新构建？\n服务将自动重启。',
     cr_enhanced:'改进版本：Aitor, EA4HBL',
-    geo_lat:'Tightbeam 纬度',geo_lon:'Tightbeam 经度',
+    geo_lat:'TETRA Voxcaster 纬度',geo_lon:'TETRA Voxcaster 经度',
     setup:'Setup',setup_sec:'首次启动 / SDR',setup_title:'Setup',setup_open_wizard:'打开向导',setup_sdr_title:'SDR 设备',
     setup_scan:'扫描',setup_install_sx:'安装 SXceiver',setup_install_lime:'安装 Lime',
     setup_enable_rf:'启用 RF 并重启',setup_autostart:'确保开机自启',setup_mark_done:'标记 Setup 完成',
     setup_complete_key:'Setup 完成',setup_backend_key:'配置后端',setup_device_key:'Device',setup_unit_key:'systemd 单元',setup_helper_key:'Helper',
-    wiz_welcome_title:'欢迎使用 Tightbeam',wiz_welcome_body:'本向导配置 SDR、RF 参数和 systemd 自启动。即使没有电台，Web 面板也可用。',
+    wiz_welcome_title:'欢迎使用 TETRA Voxcaster',wiz_welcome_body:'本向导配置 SDR、RF 参数和 systemd 自启动。即使没有电台，Web 面板也可用。',
     wiz_skip:'使用默认值跳过',wiz_continue:'继续',wiz_back:'返回',wiz_next:'下一步',wiz_finish:'完成',wiz_skip_now:'暂时跳过',
     wiz_sdr_title:'选择 SDR',wiz_sdr_help:'扫描 SoapySDR 设备或安装驱动（SXceiver / Lime）。',wiz_device_args:'Device 参数',
     wiz_params_title:'RF / 网络 / Brew',wiz_params_help:'使用 Config 表单完整编辑，或保留当前默认值。',
@@ -11252,7 +11222,7 @@ const LANGS={
     "setup_session": "A sessão expirou — inicia sessão novamente e repete a operação.",
     "setup_install_fail": "A instalação falhou",
     "setup_drv_ok": "Driver instalado (OK).",
-    "wiz_welcome_title": "Bem-vindo ao Tightbeam",
+    "wiz_welcome_title": "Bem-vindo ao TETRA Voxcaster",
     "wiz_welcome_body": "Este assistente configura o SDR, os parâmetros RF e o arranque automático via systemd. O painel mantém-se disponível mesmo quando o rádio está desligado.",
     "wiz_skip": "Ignorar e manter os valores predefinidos",
     "wiz_continue": "Continuar",
@@ -11656,11 +11626,11 @@ const LANGS={
     "confirm_dgna_delete": "Eliminar o GSSI {gssi}?\nSerá retirado de todos os rádios e removido da biblioteca local.",
     "confirm_live_sds_clear": "Limpar todas as difusões SDS ativas?",
     "wifi_confirm_forget_body": "Esquecer a rede «{name}»?",
-    "confirm_restart": "Reiniciar o Tightbeam?\nTodas as chamadas em curso serão interrompidas.",
+    "confirm_restart": "Reiniciar o TETRA Voxcaster?\nTodas as chamadas em curso serão interrompidas.",
     "confirm_shutdown": "O serviço da BTS será suspenso, mas o painel continua acessível e permite voltar a iniciar o serviço.\nSuspender a BTS?",
     "confirm_suspend": "O serviço da BTS será suspenso, mas o painel continua acessível e permite voltar a iniciar o serviço.\nSuspender a BTS?",
     "confirm_poweroff": "A BTS será desligada por completo. Poderá ser necessário desligar e voltar a ligar a alimentação para a iniciar novamente.\nDesligar completamente a BTS?",
-    "confirm_start": "Iniciar o Tightbeam?\nO serviço será reiniciado e a página será recarregada.",
+    "confirm_start": "Iniciar o TETRA Voxcaster?\nO serviço será reiniciado e a página será recarregada.",
     "confirm_logout": "Terminar sessão?",
     "logout": "Terminar sessão",
     "top_power_menu": "CONTROLO",
@@ -12099,8 +12069,8 @@ const LANGS={
     "sys_bts": "Ligação à BTS",
     "cr_original": "© 2026 Razvan Zeces — YO6RZV",
     "cr_enhanced": "Versão melhorada por Aitor, EA4HBL",
-    "geo_lat": "Latitude do Tightbeam",
-    "geo_lon": "Longitude do Tightbeam",
+    "geo_lat": "Latitude do TETRA Voxcaster",
+    "geo_lon": "Longitude do TETRA Voxcaster",
     "telegram": "Telegram",
     "tg_title": "Alertas Telegram",
     "tg_help": "Recebe mensagens Telegram imediatas quando ocorre um evento na estação — registo ou desligação de um rádio, ligação ou queda do transporte, receção de uma posição ou aviso/erro da stack.",
@@ -12544,7 +12514,7 @@ const LANGS={
     "setup_session": "Session expirée — reconnectez-vous, puis réessayez.",
     "setup_install_fail": "Échec de l’installation",
     "setup_drv_ok": "Pilote installé (OK).",
-    "wiz_welcome_title": "Bienvenue dans Tightbeam",
+    "wiz_welcome_title": "Bienvenue dans TETRA Voxcaster",
     "wiz_welcome_body": "Cet assistant configure votre SDR, les paramètres RF et le démarrage automatique via systemd. Le tableau de bord reste disponible même lorsque la radio est hors ligne.",
     "wiz_skip": "Ignorer et conserver les valeurs par défaut",
     "wiz_continue": "Continuer",
@@ -12948,11 +12918,11 @@ const LANGS={
     "confirm_dgna_delete": "Supprimer le GSSI {gssi} ?\nIl sera retiré de toutes les radios et supprimé de la bibliothèque locale.",
     "confirm_live_sds_clear": "Effacer toutes les diffusions SDS actives ?",
     "wifi_confirm_forget_body": "Oublier le réseau « {name} » ?",
-    "confirm_restart": "Redémarrer Tightbeam ?\nTous les appels en cours seront interrompus.",
+    "confirm_restart": "Redémarrer TETRA Voxcaster ?\nTous les appels en cours seront interrompus.",
     "confirm_shutdown": "Le service BTS sera suspendu, mais le tableau de bord restera accessible pour relancer le service.\nSuspendre la BTS ?",
     "confirm_suspend": "Le service BTS sera suspendu, mais le tableau de bord restera accessible pour relancer le service.\nSuspendre la BTS ?",
     "confirm_poweroff": "La BTS s’éteindra complètement. Il pourra être nécessaire de débrancher et rebrancher l’alimentation pour la redémarrer.\nÉteindre complètement la BTS ?",
-    "confirm_start": "Démarrer Tightbeam ?\nLe service redémarrera et la page sera rechargée.",
+    "confirm_start": "Démarrer TETRA Voxcaster ?\nLe service redémarrera et la page sera rechargée.",
     "confirm_logout": "Se déconnecter ?",
     "logout": "Se déconnecter",
     "top_power_menu": "COMMANDE",
@@ -13391,8 +13361,8 @@ const LANGS={
     "sys_bts": "Connexion BTS",
     "cr_original": "© 2026 Razvan Zeces — YO6RZV",
     "cr_enhanced": "Version améliorée par Aitor, EA4HBL",
-    "geo_lat": "Latitude de Tightbeam",
-    "geo_lon": "Longitude de Tightbeam",
+    "geo_lat": "Latitude de TETRA Voxcaster",
+    "geo_lon": "Longitude de TETRA Voxcaster",
     "telegram": "Telegram",
     "tg_title": "Alertes Telegram",
     "tg_help": "Recevez immédiatement des messages Telegram lors d’un événement sur la station : enregistrement ou déconnexion d’une radio, connexion ou coupure du transport, réception d’une position ou avertissement/erreur de la pile.",
@@ -18560,7 +18530,7 @@ async function loadSnomNotify(){
     snomSetDirections(d.sds_directions);
     dapSet('snom-dapnet-rics',dapRicListText(d.dapnet_allowed_rics));
     dapSet('snom-sds-issis',snomListText(d.sds_allowed_issis));
-    dapSet('snom-title-prefix',d.title_prefix||'Tightbeam');
+    dapSet('snom-title-prefix',d.title_prefix||'TETRA Voxcaster');
     dapSet('snom-max-text',d.max_text_chars||240);
     dapSet('snom-timeout',d.connect_timeout_secs||3);
     setSnomMsg('',true);
@@ -18583,7 +18553,7 @@ async function saveSnomNotify(){
     sds_directions:snomDirectionsBody(),
     dapnet_allowed_rics:dapnetRics,
     sds_allowed_issis:sdsIssis,
-    title_prefix:dapVal('snom-title-prefix')||'Tightbeam',
+    title_prefix:dapVal('snom-title-prefix')||'TETRA Voxcaster',
     max_text_chars:dapNum('snom-max-text',240,40,2000),
     connect_timeout_secs:dapNum('snom-timeout',3,1,30)
   };
@@ -18911,7 +18881,7 @@ function hwRfFamily(device){
   if(d.includes('usrp')||d.includes('b200')||d.includes('b210')||d.includes('uhd'))return 'usrp';
   return null;
 }
-// Sample rate Tightbeam uses when [phy_io.soapysdr] sample_rate is not set
+// Sample rate TETRA Voxcaster uses when [phy_io.soapysdr] sample_rate is not set
 // (soapy_settings.rs: Pluto 1 MS/s, SXceiver/MuCell 600 kHz, everything else 512 kHz).
 function hwDefaultFs(device){
   const d=(device||'').toLowerCase();
@@ -25658,17 +25628,21 @@ body{
 }
 
 .logo-wrap{display:flex;flex-direction:column;align-items:center;gap:14px;margin-bottom:26px;text-align:center;width:100%;}
-.logo-lockup{display:flex;align-items:center;justify-content:center;gap:10px;}
-.logo-lockup svg{width:84px;height:36px;flex-shrink:0;}
+.logo-lockup{display:flex;align-items:center;justify-content:center;gap:14px;}
+.logo-lockup img{height:148px;width:auto;flex-shrink:0;display:block;}
+.logo-word{display:flex;flex-direction:column;align-items:flex-start;gap:3px;}
+.logo-kicker{
+  font-family:var(--mono);font-size:11px;font-weight:700;
+  letter-spacing:0.22em;text-transform:uppercase;
+  color:var(--text3);
+  padding-left:0.22em;
+}
 
 .logo-brand{width:100%;text-align:center;}
 .logo-title{
-  font-family:var(--mono);font-size:13px;font-weight:700;
-  letter-spacing:0.18em;text-transform:uppercase;
-  color:var(--text);
-  width:100%;text-align:center;
-  /* letter-spacing adds trailing space — cancel so the block looks optically centered */
-  padding-left:0.18em;
+  font-family:var(--sans);font-size:26px;font-weight:800;
+  letter-spacing:0.04em;text-transform:uppercase;
+  color:var(--text);line-height:1;
 }
 .logo-title .accent{color:var(--accent);}
 .logo-sub{
@@ -25731,7 +25705,8 @@ input:focus{border-color:var(--accent2);background:var(--bg4);}
 @media(max-width:500px){
   body{padding:max(14px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));}
   .login-card{padding:28px 22px;border-radius:12px;}
-  .logo-lockup svg{width:72px;height:32px;}
+  .logo-lockup img{height:120px;}
+  .logo-title{font-size:22px;}
   /* Bigger inputs on mobile: prevents iOS zoom-on-focus, easier tap target. */
   input[type="text"],input[type="password"]{font-size:16px;padding:14px 14px;}
   .btn-login{font-size:15px;padding:14px 16px;min-height:48px;}
@@ -25755,19 +25730,11 @@ input:focus{border-color:var(--accent2);background:var(--bg4);}
 <div class="login-card">
   <div class="logo-wrap">
     <div class="logo-lockup">
-      <svg viewBox="168 258 316 152" xmlns="http://www.w3.org/2000/svg" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <defs>
-          <linearGradient id="tb-login-beam" x1="239.5" y1="360" x2="467" y2="360" gradientUnits="userSpaceOnUse">
-            <stop offset="0" stop-color="var(--accent)"/>
-            <stop offset="1" stop-color="var(--accent2)"/>
-          </linearGradient>
-        </defs>
-        <path d="M 233.37 277.13 A 52 52 0 0 0 187.55 345.07" stroke="var(--accent)" stroke-width="13"/>
-        <path d="M 228.98 299.06 A 31 31 0 0 0 207.87 339.60" stroke="var(--accent)" stroke-width="13"/>
-        <path d="M 239.5 325 V 397" stroke="var(--accent)" stroke-width="15"/>
-        <path d="M 239.5 360 H 467" stroke="url(#tb-login-beam)" stroke-width="15"/>
-      </svg>
-      <div class="logo-title">Tight<span class="accent">beam</span></div>
+      <img src="/assets/brand-mark.png" alt="">
+      <div class="logo-word">
+        <div class="logo-kicker">Tetra</div>
+        <div class="logo-title">Vox<span class="accent">caster</span></div>
+      </div>
     </div>
     <div class="logo-brand">
       <div class="logo-sub">TETRA Base Station · {{PRODUCT_VERSION}}</div>

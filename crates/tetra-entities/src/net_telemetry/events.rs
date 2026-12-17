@@ -259,7 +259,7 @@ pub enum TelemetryEvent {
     /// time the link connects so it can show which release each BTS runs. Appended last for
     /// bitcode wire-stability.
     StationVersion {
-        /// Tightbeam release, e.g. "v0.5.1".
+        /// TETRA Voxcaster release, e.g. "v0.5.1".
         version: String,
         /// Release plus build hash, e.g. "v0.5.1-5a76db7".
         build: String,

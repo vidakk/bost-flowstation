@@ -3,9 +3,11 @@
 Fleet Control lets the Brew server (brew-server, the SwMI) manage this station
 over the control channel (`[command]`). The full protocol and the server side
 are in brew-server's `docs/Fleet-Control.md`; this page covers what the station
-does. Phase 1 (foundation): the switch, the hello, the general answer and a
-round-trip check. Later phases add update, restart, reading and changing the
-config.
+does. The station side now covers the switch and hello (`fleet-v1`), remote
+update (`update-v1`, `update-live-v1`), maintenance, restart, the RF kill
+switch, metrics, and reading and changing the config (`config-v1`,
+`config-live-v1`). A change the station can take in place is applied without
+a restart; anything else still restarts.
 
 ## Switch
 
@@ -65,9 +67,10 @@ Only on a control connection whose HTTP 101 names `fleet-control`:
 - `StationHello {protocol: 1, version, brew_login, mcc, mnc, fleet_control,
   capabilities}` right after connecting and whenever the switch changes (also
   to off, so the server can drop the station from its list and log it).
-  `capabilities` is e.g. `["fleet-v1", "maintenance-v1", "restart-v1", "rf-standby-v1", "metrics-v1", "config-v1", "update-v1", "update-live-v1"]` while the switch is on
-  (`update-v1` only while the dashboard runs, because the OTA lives there),
-  empty while off. A hello is sent again when `update-v1` appears later.
+  `capabilities` is e.g. `["fleet-v1", "maintenance-v1", "restart-v1", "rf-standby-v1", "metrics-v1", "config-v1", "networks-unused-v1", "config-live-v1", "update-v1", "update-live-v1"]` while the switch is on.
+  `config-v1`, `networks-unused-v1` and `config-live-v1` are listed when the station has a config file.
+  `update-v1` and `update-live-v1` are listed only while the dashboard runs, because the OTA lives there.
+  The list is empty while the switch is off. A hello is sent again when `update-v1` appears later.
 - `CommandResult {handle, ok, code, message}` for every Fleet Control command.
 
 Commands understood (`fleet-v1`):
@@ -246,13 +249,18 @@ server still requires a cell for every network.
   keeps the old one; a new carrier moves the cell's SoapySDR frequencies. On
   `ok` the station saves `<config>.fleet-backup`, writes
   `<config>.fleet-pending.json` (old/new hash, window, who, when), writes the
-  new config and restarts 3 s later.
-- **Window.** `confirm_secs` (default 180, 60–900) from the restart, at least
-  20 s after the boot. A watchdog thread armed at boot (and at `SetConfig`)
-  copies the backup back and restarts when it runs out.
+  new config. When the station can apply that file in place (`config-live-v1`)
+  it does, and answers `ok` with code `applied_live`. The confirmation window
+  then runs from that moment on the same connection. Anything that cannot
+  apply live still restarts the service 3 s later.
+- **Window.** `confirm_secs` (default 180, 60–900). After a restart it is
+  counted from the restart, at least 20 s after the boot. After a live apply
+  it is counted from the apply. A watchdog thread armed at boot (and at
+  `SetConfig`) copies the backup back and restarts when it runs out.
 - **`ConfirmConfig`**: removes backup and note (`ok`, `not_pending`). The run
-  that wrote the change answers `not_restarted`: its re-announced hello
-  already says "pending", but it still runs the old config.
+  that wrote a change and is about to restart answers `not_restarted`: its
+  re-announced hello already says "pending", but it still runs the old config.
+  A live apply is confirmed on the connection that applied it.
 - **`RollbackConfig`**: backup back, restart (`ok`, `not_pending`).
 - Keys (`[security]`) are never part of `config` or `changes`.
 

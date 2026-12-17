@@ -1,8 +1,9 @@
-# Tightbeam — working notes
+# TETRA Voxcaster — working notes
 
-Rust TETRA base station for Raspberry Pi. **Tightbeam** is a fork of bost-flowstation (Aitor, EA4HBL), which is a fork of FlowStation (Razvan Zeces / YO6RZV) / tetra-bluestation (MidnightBlueLabs). The binary, systemd unit, install paths and git repo stay on the previous names. Workspace:
-`crates/tetra-core`, `tetra-config`, `tetra-pdus`, `tetra-saps`, `tetra-entities` (the stack,
-dashboard, network entities), `bins/bluestation-bs` (the service binary).
+Rust TETRA base station for Raspberry Pi. **TETRA Voxcaster** is a fork of bost-flowstation (Aitor, EA4HBL), which is a fork of FlowStation (Razvan Zeces / YO6RZV) / tetra-bluestation (MidnightBlueLabs). The binary, systemd unit, install paths and git repo stay on the previous names. OTA also accepts `/opt/ptbs` and the slug `Aitorrio/ptbs`; the installer does not create them. Workspace:
+`crates/tetra-core`, `tetra-config`, `tetra-pdus`, `tetra-saps`, `tetra-security`, `tetra-entities` (the stack,
+dashboard, network entities), `bins/bluestation-bs` (the service binary). How the process is wired:
+[`Docs/architecture.md`](Docs/architecture.md).
 
 ## Where work happens
 
@@ -12,8 +13,10 @@ dashboard, network entities), `bins/bluestation-bs` (the service binary).
 - Current release: **v0.8.1** (`BOST_VERSION` in `crates/tetra-core/src/lib.rs`, heading in
   `CHANGELOG.md`). A release bumps both; `## vX.Y.Z — title` headings.
 - Two changelogs with the same entries: `CHANGELOG.md` in Spanish (the dashboard OTA reads it from GitHub, keep its format) and `CHANGELOG_en.md` in English. Every change goes into both in the same commit.
-- Project status and next steps: [`Docs/multi-cell-status.md`](Docs/multi-cell-status.md).
-  Design and per-phase "as built" notes: [`Docs/multi-cell-plan.md`](Docs/multi-cell-plan.md).
+- Current map of the process: [`Docs/architecture.md`](Docs/architecture.md). Operator-facing
+  status is [`CHANGELOG_en.md`](CHANGELOG_en.md) and the README.
+  [`Docs/multi-cell-status.md`](Docs/multi-cell-status.md) is the snapshot from 2026-11-06
+  (v0.5.6). Design and per-phase "as built" notes: [`Docs/multi-cell-plan.md`](Docs/multi-cell-plan.md).
 
 ## Build and test
 
@@ -23,8 +26,8 @@ cargo test --workspace --no-fail-fast
 cargo check -p bluestation-bs --features asterisk   # Asterisk code only compiles with this feature
 ```
 
-- Keep builds warning-free; all tests pass as of v0.5.0 (281 `tetra-entities` library tests plus the
-  integration suites in `crates/tetra-entities/tests`).
+- Keep builds warning-free. The v0.5.0 note of 281 `tetra-entities` library tests is historical;
+  the suites have grown since (inline `#[test]` modules plus `crates/tetra-entities/tests`).
 - **Do not run `cargo fmt --all`**: the repo is not rustfmt-clean and it rewrites ~45 unrelated
   files. Format only what you touch, by hand, matching the surrounding style.
 - `Cargo.lock` is committed and in sync; a build should not modify it.
@@ -45,10 +48,12 @@ cargo check -p bluestation-bs --features asterisk   # Asterisk code only compile
 ## Multi-cell architecture in one paragraph
 
 Each `[[cells]]` entry runs its own radio stack (PHY→CMCE) on its own SDR thread with a config from
-`StackConfig::for_extra_cell` (`cell_id`, `site_linked`). With Brew or LST enabled the cells are
-*site-linked*: every cell reports registrations/floors/calls/SDS to its `TetraEntity::Brew` slot,
-which is `net_site::SiteSwitch` (wrapping the real Brew/LST entity) on the primary and a `CellLink`
-on the others. The switch routes by carrier (unique per cell), session UUID and radio location
+`StackConfig::for_extra_cell` (`cell_id`, `site_linked`). A network with two or more cells is
+*site-linked* when it has Brew, when LST is enabled, or when `[networks]` is set (a network with
+no core is then switched inside the station). Every cell reports registrations/floors/calls/SDS
+to its `TetraEntity::Brew` slot, which is `net_site::SiteSwitch` (wrapping Brew, LST, or
+`LocalNetwork`) on that network's home cell and a `CellLink` on the others. The switch routes by
+carrier (unique per cell), session UUID and radio location
 (`SiteDirectory`), fans calls out, copies voice through per-cell playout buffers, arbitrates one
 talker per group, and re-applies the Brew routing rules before the real network sees anything.
 `SiteRelay` does the same for Asterisk. MLE handles announced handover (U-PREPARE / D-NEW-CELL,

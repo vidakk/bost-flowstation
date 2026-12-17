@@ -1,10 +1,11 @@
-Tightbeam mark (this fork). It is not the BlueStation or FlowStation logo.
+TETRA Voxcaster mark (this fork). It is not the BlueStation or FlowStation logo.
 
-Lockup: two arcs on the upper left of a short mast, a beam to the right only
-(teal `#00c9b0` to blue `#01a0f9`), then TIGHT in white and BEAM in `#00c9b0`,
-on `#020821`. The same mark, without the word, is the sidebar, login and favicon.
+Lockup: a servo-skull on the left (cracked bone, a metal half-face, one orange optic,
+cables below, a short antenna) and the word TETRA over VOXCASTER, on `#01071d`.
+The skull alone, without the word, is the sidebar, login and favicon.
 
-- `bost_flowstation_header.png` — the accepted lockup (README and `Docs/screenshots/00-header.png`)
-- `bost_flowstation_header.svg` — the same image, filename unchanged; copy at `Docs/screenshots/00-header.svg`
+- `bost_flowstation_header.png` — the lockup (README and `Docs/screenshots/00-header.png`). The filename stays.
+- `bost_flowstation_header.svg` — the same image; copy at `Docs/screenshots/00-header.svg`
+- `tetra_voxcaster_mark.png` — the skull on its own
 
 Legacy BlueStation mark colour, not used here: `#265396`.

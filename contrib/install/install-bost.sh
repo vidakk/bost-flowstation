@@ -430,7 +430,7 @@ if [[ -x "$CARGO_BIN" ]]; then
 fi
 cat >"$UNIT_DST" <<EOF
 [Unit]
-Description=Tightbeam TETRA base station (bluestation-bs)
+Description=TETRA Voxcaster TETRA base station (bluestation-bs)
 Documentation=https://github.com/Aitorrio/bost-flowstation
 After=network-online.target
 Wants=network-online.target
@@ -466,7 +466,7 @@ IP="${IP:-<pi-ip>}"
 
 echo
 echo "────────────────────────────────────────────────────────"
-echo " Tightbeam installed"
+echo " TETRA Voxcaster installed"
 if [[ "${DASH_HTTPS_PORT:-443}" == "443" ]]; then
   echo " Dashboard:  https://${IP}/  (HTTP :80 redirects to HTTPS)"
 else

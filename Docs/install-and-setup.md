@@ -1,6 +1,6 @@
-# Install & first-run setup (Tightbeam)
+# Install & first-run setup (TETRA Voxcaster)
 
-Tightbeam is a fork of bost-flowstation, which is a fork of FlowStation. The install paths, the `BOST_*` variables, the unit `bluestation-bs.service` and the binary `bluestation-bs` keep those names. Upstream is branch `main`.
+TETRA Voxcaster is a fork of bost-flowstation, which is a fork of FlowStation. The install paths, the `BOST_*` variables, the unit `bluestation-bs.service` and the binary `bluestation-bs` keep those names. Upstream is branch `main`.
 
 Automated install for Raspberry Pi OS / Debian **arm64**, plus a web Setup wizard so the station comes up **without an SDR** and you finish configuration from the browser (no SSH required after install).
 
@@ -34,7 +34,7 @@ sudo ./contrib/install/install-bost.sh
 
 ### Wi-Fi resilience (Raspberry Pi)
 
-Stations that reach the dashboard only over Wi-Fi can look “dead” when the association drops (GUI unreachable, radio still in LST) even though Tightbeam is running. Install applies `/etc/NetworkManager/conf.d/bost-wifi.conf` (`wifi.powersave=2`). The dashboard also:
+Stations that reach the dashboard only over Wi-Fi can look “dead” when the association drops (GUI unreachable, radio still in LST) even though TETRA Voxcaster is running. Install applies `/etc/NetworkManager/conf.d/bost-wifi.conf` (`wifi.powersave=2`). The dashboard also:
 
 - sets `autoconnect` + disables per-profile powersave when you Connect;
 - uses `connection down` for Disconnect (does not inhibit NM autoconnect);
