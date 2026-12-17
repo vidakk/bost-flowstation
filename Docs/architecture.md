@@ -272,6 +272,7 @@ hand, belongs next to the files.
 |---|---|---|
 | A lock around read, check and write of `config.toml` | `server.rs`, `profiles.rs` (`check_config_rev`) and the per-page writers | Writes are already atomic, and a page that sends its revision is refused when the file changed. The check and the write are not one step, and a client that sends no revision is not checked. One process-wide mutex closes both gaps. |
 | Fix the detach comment, then decide on the handle | `mm/components/client_state.rs` | The comment says TEA is not implemented, which is stale. The layer-2 handle is always 0, so `honour_unauthenticated_detach` is the remaining check. |
+| The fork's own version number | [versioning.md](versioning.md) | Semantic version with no commit hash, the upstream releases recorded as the base, and an update offered only when the version goes up. |
 | Extended and augmented channel allocation return an error | `tetra-pdus` `channel_allocation.rs` | Low priority. The station always builds allocations with no extension and never augmented, and parses that field only in tests. The panic would matter for the MS side or `pdu-tool`. |
 
 ## Where the other documents stand
