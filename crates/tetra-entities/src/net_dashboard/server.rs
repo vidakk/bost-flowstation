@@ -1412,6 +1412,31 @@ fn binary_built_from(binary_git_hash: &str, repo_head: &str) -> Option<bool> {
     Some(repo_head.starts_with(h))
 }
 
+/// Does going from the binary's commit to `repo_head` change anything besides documentation?
+/// Any git failure (e.g. the binary's commit is not in this checkout) answers yes.
+fn ota_changes_need_build(src_dir: &std::path::Path, binary_git_hash: &str, repo_head: &str) -> bool {
+    let from = binary_git_hash.strip_suffix("-modified").unwrap_or(binary_git_hash);
+    if from.is_empty() || from == "unknown" {
+        return true;
+    }
+    let Ok(output) = std::process::Command::new("git")
+        .arg("-C")
+        .arg(src_dir)
+        .args(["diff", "--name-only", from, repo_head, "--"])
+        .output()
+    else {
+        return true;
+    };
+    if !output.status.success() {
+        return true;
+    }
+    let names = String::from_utf8_lossy(&output.stdout);
+    names
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .any(|l| !crate::net_dashboard::update_check::is_docs_only_path(l))
+}
+
 /// Refuse to align an OTA checkout while tracked, staged, submodule, or untracked files
 /// would be lost. Ignored build output is deliberately allowed.
 fn ota_worktree_is_clean(src_dir: &std::path::Path) -> Result<(), String> {
@@ -1853,9 +1878,15 @@ pub(crate) fn run_update(update: SharedUpdateState, config_path: String, source_
 
     let repo_head = remote_commit.as_str();
     let binary_current = binary_built_from(tetra_core::GIT_HASH, repo_head);
+    let docs_only_since_build =
+        matches!(binary_current, Some(false)) && !ota_changes_need_build(&src_dir, tetra_core::GIT_HASH, repo_head);
     let sources_match_binary = matches!(binary_current, Some(true))
-        || (matches!(binary_current, None) && !tree_moved);
+        || (matches!(binary_current, None) && !tree_moved)
+        || docs_only_since_build;
 
+    if docs_only_since_build {
+        log!(update, "Only documentation changed since this build — no rebuild needed.");
+    }
     if sources_match_binary && !need_voice_rebuild {
         if !binary_has_codec && !skip_codec {
             log!(
@@ -10890,6 +10921,25 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn ota_skips_the_build_when_only_docs_changed() {
+        let repo = OtaTestRepository::new();
+        let built = repo.git(&["rev-parse", "--short=8", "HEAD"]);
+        std::fs::create_dir_all(repo.0.join("Docs")).unwrap();
+        std::fs::write(repo.0.join("Docs/notes.md"), "notes\n").unwrap();
+        std::fs::write(repo.0.join("README.md"), "readme\n").unwrap();
+        repo.git(&["add", "Docs/notes.md", "README.md"]);
+        repo.git(&["commit", "--quiet", "--no-gpg-sign", "-m", "Docs"]);
+        let docs_head = repo.git(&["rev-parse", "HEAD"]);
+        assert!(!super::ota_changes_need_build(&repo.0, &built, &docs_head));
+        assert!(!super::ota_changes_need_build(&repo.0, &format!("{built}-modified"), &docs_head));
+        repo.commit_change("code");
+        let code_head = repo.git(&["rev-parse", "HEAD"]);
+        assert!(super::ota_changes_need_build(&repo.0, &built, &code_head));
+        assert!(super::ota_changes_need_build(&repo.0, "deadbeef", &code_head), "unknown commit: build");
+        assert!(super::ota_changes_need_build(&repo.0, "unknown", &docs_head));
     }
 
     #[test]

@@ -151,7 +151,7 @@ section is off, so a live reload can turn them on.
 | Brew | `net_brew/` | WebSocket (or the configured transport) to the core. Same slot as LST. |
 | LST Dispatch | `net_lst_dispatch/` | Operator console in that slot. Live changes apply only if it was started at boot. |
 | Asterisk | `net_asterisk/` | SIP and RTP. Feature `asterisk`, and `[asterisk] enabled`. |
-| Dashboard | `net_dashboard/` | One HTTP(S) server. HTML, CSS and JS are the raw string in `html.rs`. |
+| Dashboard | `net_dashboard/` | One HTTP(S) server. HTML, CSS and JS are the raw string in `html.rs`. A UI edit rebuilds this crate; see [Proposed improvements](#proposed-improvements). |
 | Fleet Control | `net_control/` | Command channel from the Brew server. Opt-in. |
 | Telemetry | `net_telemetry/` | In-process bus always; the outbound socket follows `[telemetry]`. |
 | Telegram | `net_telegram/` | Alerts on the telemetry tee. |
@@ -199,6 +199,80 @@ about 3 seconds later. See [Fleet Control](fleet-control.md).
 
 Circuit-mode data (TCH/2.4, TCH/4.8, TCH/7.2) is not decoded. The scheduler emits TCH/S.
 MAC-U-BLCK reservation is logged and dropped.
+
+## Proposed improvements
+
+These are not built. The first one is the dashboard edit loop.
+
+### Serve the dashboard from a file while developing
+
+`DASHBOARD_HTML` and `LOGIN_HTML` are raw strings in
+`crates/tetra-entities/src/net_dashboard/html.rs` (about 26,000 lines: CSS, markup,
+script, and the language tables). `dashboard_html_body()` in `server.rs` copies that
+string into a `OnceLock` on first use and serves the copy until the process exits.
+`[dashboard] source_dir` is the git checkout OTA compiles from. It is not the page
+the browser loads.
+
+```mermaid
+flowchart LR
+  edit["Edit html.rs"]
+  crate["Rebuild tetra-entities"]
+  link["Relink bluestation-bs"]
+  boot["Restart the station"]
+  edit --> crate --> link --> boot
+```
+
+An edit is a change to `tetra-entities`, so Cargo rebuilds that crate and relinks
+`bluestation-bs`. The crate is the radio stack, not a frontend package. The compiler
+works per crate: a debug build sends all of `tetra-entities` back through rustc, and
+incremental compilation only skips work it can prove unchanged. Release builds,
+including the OTA build on the Pi, run without incremental compilation by default.
+A `"` followed by `#` inside the literal ends it and breaks the crate.
+
+Today, with no code change, a browser’s DevTools local overrides can stand in for
+the served page while you work on CSS and script. The edit still has to go back
+into `html.rs` afterwards.
+
+The change that removes cargo from the loop: when an environment variable names a
+file (proposed `BLUESTATION_DASHBOARD_HTML`, unset by default), read that file on
+each `GET /`, using the modification time so a save shows up on refresh. Run it
+through the same placeholder replacement and station-language step as the embedded
+page. Leave the `OnceLock` for the embedded page. Production and the `.deb` keep
+today’s string in the binary.
+
+Make it an environment variable, or a dev-only Cargo feature, not a `config.toml`
+key. Fleet Control `SetConfig` `raw` can write any key whose name is not a secret,
+and the dashboard’s raw editor writes the whole file. A config key that names a
+file to serve would let either of them point the page at any file the service can
+read. The login page is served before login.
+
+```mermaid
+flowchart LR
+  edit["Edit index.html"]
+  get["GET / reads the file"]
+  edit --> get
+```
+
+Moving the string into a leaf crate and `include_str!` does not do this. Cargo
+rebuilds every crate that depends on a crate whose files changed, so
+`tetra-entities` and the binary still rebuild. Put the SPA in real files
+(`index.html`, then `app.css` and `app.js`) in the same change, and `include_str!`
+those files for the release embed. Editors and `node --check` then see JavaScript,
+and the `"#` hazard goes away. `server.rs` (about 12,000 lines of HTTP) can stay
+where it is for this step.
+
+After that, splitting the language tables and the script into their own URLs lets
+the browser cache `app.js` and keeps a translation edit out of the script. A
+`node --check` of the extracted scripts, which `CLAUDE.md` already describes by
+hand, belongs next to the files.
+
+### Other fixes worth doing
+
+| Proposal | Where | Result |
+|---|---|---|
+| A lock around read, check and write of `config.toml` | `server.rs`, `profiles.rs` (`check_config_rev`) and the per-page writers | Writes are already atomic, and a page that sends its revision is refused when the file changed. The check and the write are not one step, and a client that sends no revision is not checked. One process-wide mutex closes both gaps. |
+| Fix the detach comment, then decide on the handle | `mm/components/client_state.rs` | The comment says TEA is not implemented, which is stale. The layer-2 handle is always 0, so `honour_unauthenticated_detach` is the remaining check. |
+| Extended and augmented channel allocation return an error | `tetra-pdus` `channel_allocation.rs` | Low priority. The station always builds allocations with no extension and never augmented, and parses that field only in tests. The panic would matter for the MS side or `pdu-tool`. |
 
 ## Where the other documents stand
 

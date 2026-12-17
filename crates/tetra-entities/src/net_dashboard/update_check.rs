@@ -320,28 +320,43 @@ fn fetch_release_body(client: &reqwest::blocking::Client, slug: &str, version: &
     }
 }
 
-fn fetch_commit_changelog(
-    client: &reqwest::blocking::Client,
-    slug: &str,
-    base: &str,
-    head: &str,
-) -> (Vec<ChangelogEntry>, bool) {
-    let url = format!(
-        "https://api.github.com/repos/{}/compare/{}...{}",
-        slug, base, head
-    );
-    let Ok(resp) = client
+/// Files that never reach the binary: a change touching only these does not need a rebuild.
+/// No Markdown file is embedded with `include_str!`; keep it that way or narrow this rule.
+pub fn is_docs_only_path(path: &str) -> bool {
+    let path = path.trim();
+    path.starts_with("Docs/") || path.starts_with("docs/") || path.to_ascii_lowercase().ends_with(".md")
+}
+
+/// The compare API lists at most 300 files; a longer list may hide a source change.
+const COMPARE_FILES_LIMIT: usize = 300;
+
+/// `Some(true)` when the compare touches anything besides docs, `Some(false)` when only docs,
+/// `None` when the answer is not in the response.
+fn compare_needs_build(json: &serde_json::Value) -> Option<bool> {
+    let files = json.get("files")?.as_array()?;
+    if files.is_empty() || files.len() >= COMPARE_FILES_LIMIT {
+        return Some(true);
+    }
+    let all_docs = files
+        .iter()
+        .all(|f| f.get("filename").and_then(|v| v.as_str()).is_some_and(is_docs_only_path));
+    Some(!all_docs)
+}
+
+fn fetch_compare(client: &reqwest::blocking::Client, slug: &str, base: &str, head: &str) -> Option<serde_json::Value> {
+    let url = format!("https://api.github.com/repos/{slug}/compare/{base}...{head}");
+    client
         .get(&url)
         .header("Accept", "application/vnd.github+json")
         .send()
         .and_then(|r| r.error_for_status())
-    else {
-        return (Vec::new(), true);
-    };
-    let Ok(json) = resp.json::<serde_json::Value>() else {
-        return (Vec::new(), true);
-    };
-    let Some(commits) = json.get("commits").and_then(|c| c.as_array()) else {
+        .ok()?
+        .json::<serde_json::Value>()
+        .ok()
+}
+
+fn commit_changelog(json: Option<&serde_json::Value>) -> (Vec<ChangelogEntry>, bool) {
+    let Some(commits) = json.and_then(|j| j.get("commits")).and_then(|c| c.as_array()) else {
         return (Vec::new(), true);
     };
     let mut entries = Vec::new();
@@ -405,8 +420,11 @@ fn resolve_notes(
 
 /// Query GitHub for the given OTA branch tip and compare against `current_version`.
 ///
-/// `with_notes=false` (boot/badge): tip SHA + remote version only (≤2 HTTPS calls).
-/// `with_notes=true` (OTA modal): also fetch changelog/compare when an update exists.
+/// The tip counts as an update only when it moved by more than documentation
+/// ([`is_docs_only_path`]), which costs a compare call whenever the tip differs.
+///
+/// `with_notes=false` (boot/badge): tip SHA, remote version and compare (≤3 HTTPS calls).
+/// `with_notes=true` (OTA modal): also fetch the changelog when an update exists.
 /// `lang`: the station language; anything but `es` reads the English changelog.
 pub fn check_for_update(
     current_version: &str,
@@ -456,17 +474,21 @@ pub fn check_for_update(
             if let Some(sha) = json.get("sha").and_then(|v| v.as_str()) {
                 let short = &sha[..sha.len().min(8)];
                 let local = local_git_hash(current_version);
-                let update_available = match &local {
+                let tip_moved = match &local {
                     Some(local) => !sha.starts_with(local.as_str()) && !local.starts_with(short),
                     None => false,
                 };
+                // A tip that moved only by documentation is not an update. When the compare
+                // fails, the moved tip still counts.
+                let compare = match (&local, tip_moved) {
+                    (Some(base), true) => fetch_compare(&client, &slug, base, sha),
+                    _ => None,
+                };
+                let update_available = tip_moved && compare.as_ref().and_then(compare_needs_build).unwrap_or(true);
                 let remote_version = ver_handle.join().ok().flatten();
                 let (changelog, changelog_truncated, release_notes, notes_source) =
                     if with_notes && update_available {
-                        let (changelog, mut changelog_truncated) = match &local {
-                            Some(base) => fetch_commit_changelog(&client, &slug, base, sha),
-                            None => (Vec::new(), true),
-                        };
+                        let (changelog, mut changelog_truncated) = commit_changelog(compare.as_ref());
                         let (release_notes, notes_source) = resolve_notes(
                             &client,
                             &slug,
@@ -574,6 +596,28 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn docs_only_changes_need_no_build() {
+        assert!(is_docs_only_path("Docs/architecture.md"));
+        assert!(is_docs_only_path("Docs/img/cells.png"));
+        assert!(is_docs_only_path("README.md"));
+        assert!(is_docs_only_path("CHANGELOG_en.md"));
+        assert!(!is_docs_only_path("crates/tetra-core/src/lib.rs"));
+        assert!(!is_docs_only_path("example_config/config.toml"));
+        assert!(!is_docs_only_path("contrib/install/install-bost.sh"));
+
+        let files = |names: &[&str]| {
+            serde_json::json!({ "files": names.iter().map(|n| serde_json::json!({ "filename": n })).collect::<Vec<_>>() })
+        };
+        assert_eq!(compare_needs_build(&files(&["Docs/a.md", "CHANGELOG.md"])), Some(false));
+        assert_eq!(compare_needs_build(&files(&["Docs/a.md", "crates/x/src/y.rs"])), Some(true));
+        assert_eq!(compare_needs_build(&files(&[])), Some(true), "no file list: assume a build");
+        let many: Vec<String> = (0..COMPARE_FILES_LIMIT).map(|i| format!("Docs/{i}.md")).collect();
+        let many: Vec<&str> = many.iter().map(String::as_str).collect();
+        assert_eq!(compare_needs_build(&files(&many)), Some(true), "a capped list may hide code");
+        assert_eq!(compare_needs_build(&serde_json::json!({})), None);
+    }
 
     #[test]
     fn parse_plain() {
