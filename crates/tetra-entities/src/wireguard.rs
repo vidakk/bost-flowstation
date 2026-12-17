@@ -174,7 +174,7 @@ impl Config {
 // ───────────────────────────── file format ─────────────────────────────
 
 fn render(cfg: &Config, private_key: &str, preshared: &[(String, String)]) -> String {
-    let mut s = String::from("# Managed by the Bost FlowStation dashboard (Network tab). Edit there.\n[Interface]\n");
+    let mut s = String::from("# Managed by the Tightbeam dashboard (Network tab). Edit there.\n[Interface]\n");
     s.push_str(&format!("PrivateKey = {private_key}\n"));
     s.push_str(&format!("Address = {}\n", cfg.addresses.join(", ")));
     if let Some(p) = cfg.listen_port {

@@ -21,12 +21,12 @@ single-cell, single-carrier receive path. Keep the receiver, RF chain,
 frequency, any attenuation, gains, sample rate, filter and digital scaling
 consistent. Do not use a fixed reference with variable gain.
 
-Set both process environment variables for the FlowStation service.
+Set both process environment variables for the station service. The variable names stay `FLOWSTATION_*`.
 
 | Variable | Measured value |
 | --- | --- |
 | FLOWSTATION_RSSI_REFERENCE_DBM | Known input power at the receiver |
-| FLOWSTATION_RSSI_REFERENCE_DBFS | Simultaneous dBFS reported by FlowStation |
+| FLOWSTATION_RSSI_REFERENCE_DBFS | Simultaneous dBFS reported by the station |
 
 Restart the service when changing the environment. The estimate adds the
 difference between those measurements to each raw dBFS reading. A one-point

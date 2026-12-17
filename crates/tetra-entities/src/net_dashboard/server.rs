@@ -3410,7 +3410,7 @@ fn http_response_401(mut stream: PrefixedConn) {
     let body = "Unauthorized";
     let resp = format!(
         "HTTP/1.1 401 Unauthorized\r\n\
-         WWW-Authenticate: Basic realm=\"Bost FlowStation\", charset=\"UTF-8\"\r\n\
+         WWW-Authenticate: Basic realm=\"Tightbeam\", charset=\"UTF-8\"\r\n\
          Content-Type: text/plain\r\n\
          Content-Length: {}\r\n\
          Connection: close\r\n\
@@ -9555,7 +9555,7 @@ fn serve_snom_notify_post(
         sds_directions,
         dapnet_allowed_rics,
         sds_allowed_issis,
-        title_prefix: snom_non_empty_or(dapnet_as_string(&json, "title_prefix", &cur.title_prefix), "FlowStation"),
+        title_prefix: snom_non_empty_or(dapnet_as_string(&json, "title_prefix", &cur.title_prefix), tetra_core::PRODUCT_NAME),
         notify_event: snom_non_empty_or(dapnet_as_string(&json, "notify_event", &cur.notify_event), "xml"),
         content_type: snom_non_empty_or(dapnet_as_string(&json, "content_type", &cur.content_type), "application/snomxml"),
         subscription_state: snom_non_empty_or(

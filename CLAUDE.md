@@ -1,14 +1,14 @@
-# Bost FlowStation — working notes
+# Tightbeam — working notes
 
-Rust TETRA base station (fork of FlowStation / tetra-bluestation) for Raspberry Pi. Workspace:
+Rust TETRA base station for Raspberry Pi. **Tightbeam** is a fork of bost-flowstation (Aitor, EA4HBL), which is a fork of FlowStation (Razvan Zeces / YO6RZV) / tetra-bluestation (MidnightBlueLabs). The binary, systemd unit, install paths and git repo stay on the previous names. Workspace:
 `crates/tetra-core`, `tetra-config`, `tetra-pdus`, `tetra-saps`, `tetra-entities` (the stack,
 dashboard, network entities), `bins/bluestation-bs` (the service binary).
 
 ## Where work happens
 
-- **Branch `beta`** is where all work is committed and pushed. Since v0.5.3 upstream made `main`
-  the stable OTA branch that installs update from; `beta` is the working branch. The old `bost`
-  branch no longer exists on the remote.
+- **Upstream branch is `main`.** The installer and the stable OTA channel follow `main`. Some
+  changes in this tree were pulled from `beta`; say so when it matters, and do not treat `beta`
+  as the upstream branch. The old `bost` branch no longer exists on the remote.
 - Current release: **v0.8.1** (`BOST_VERSION` in `crates/tetra-core/src/lib.rs`, heading in
   `CHANGELOG.md`). A release bumps both; `## vX.Y.Z — title` headings.
 - Two changelogs with the same entries: `CHANGELOG.md` in Spanish (the dashboard OTA reads it from GitHub, keep its format) and `CHANGELOG_en.md` in English. Every change goes into both in the same commit.
@@ -35,8 +35,9 @@ cargo check -p bluestation-bs --features asterisk   # Asterisk code only compile
 
 ## Conventions
 
-- Commit messages: imperative summary line, short body. No Claude/Anthropic attribution anywhere
-  (no Co-Authored-By trailer in commits or merges, nothing in PRs, tags or docs).
+- Commit messages: imperative summary line, short body. AI attribution is allowed in docs, PR
+  text and commit trailers (`Co-Authored-By`), naming the assistant. It does not replace the human
+  authors in the README credits, or the package copyright (Razvan Zeces / FlowStation.Dev).
 - Commits so far used the one-off identity `ysam <ysamouhos@gmail.com>`
   (`git -c user.name=… -c user.email=… commit`) because the first workstation had no git identity.
 - Prefer small, reviewed commits; ask before pushing.

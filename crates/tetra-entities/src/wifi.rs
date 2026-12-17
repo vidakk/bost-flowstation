@@ -548,7 +548,7 @@ pub fn spawn_watchdog() {
 
 /// Embedded copy of `contrib/install/networkmanager/bost-wifi.conf` so OTA can
 /// install the drop-in even if the path layout differs slightly.
-const BOST_WIFI_NM_CONF: &str = r#"# Bost FlowStation — Wi-Fi resilience defaults for Raspberry Pi / NetworkManager.
+const BOST_WIFI_NM_CONF: &str = r#"# Tightbeam — Wi-Fi resilience defaults for Raspberry Pi / NetworkManager.
 # Installed to /etc/NetworkManager/conf.d/bost-wifi.conf by OTA / install / watchdog.
 #
 # wifi.powersave=2  → disable power save (2). RPi wireless chips often drop

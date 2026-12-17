@@ -122,7 +122,7 @@ fn default_true() -> bool {
     true
 }
 fn default_title_prefix() -> String {
-    "FlowStation".to_string()
+    tetra_core::PRODUCT_NAME.to_string()
 }
 fn default_notify_event() -> String {
     "xml".to_string()

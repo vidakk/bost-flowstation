@@ -1,6 +1,6 @@
 # WAP packet data (SNDCP) — setup guide
 
-FlowStation can serve **WAP** to a packet-data-capable TETRA radio (e.g. a
+Tightbeam can serve **WAP** to a packet-data-capable TETRA radio (e.g. a
 Motorola MXP600 with the Openwave browser). Once configured, a radio can:
 
 - activate a **PDP context** (packet-data session), authenticated with CHAP,
@@ -11,7 +11,9 @@ Motorola MXP600 with the Openwave browser). Once configured, a radio can:
   station fetches and converts into small WML decks.
 
 Under the hood this is the TETRA SNDCP service (ETSI EN 300 392-2 clause 28)
-plus an IPv4/UDP stack and a WTP/WSP/WAE gateway on the base station.
+plus an IPv4/UDP stack and a WTP/WSP/WAE gateway on the base station. The gateway
+and its live status page were contributed by **David Harcus, MM7FDM**, on the
+FlowStation stack.
 
 ---
 

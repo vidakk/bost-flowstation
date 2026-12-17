@@ -12,7 +12,7 @@
 use std::time::Duration;
 
 const API_BASE: &str = "https://api.telegram.org";
-const USER_AGENT: &str = "FlowStation-TelegramAlerts";
+const USER_AGENT: &str = "Tightbeam-TelegramAlerts";
 const HTTP_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Bot identity returned by `getMe`.

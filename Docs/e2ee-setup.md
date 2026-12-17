@@ -1,6 +1,6 @@
 # End-to-end encryption (E2EE) for SDS — setup guide
 
-FlowStation can end-to-end encrypt SDS payloads: the message is protected from
+Tightbeam can end-to-end encrypt SDS payloads: the message is protected from
 the sending party to the receiving party, so the base station and any bridge
 never see cleartext. This is **SFPG Recommendation 02-aligned, AES-based**, and
 is distinct from the air-interface encryption (AIE: TEA/OTAR) — AIE protects the
@@ -28,9 +28,10 @@ known-answer vectors.
 
 ## Interoperability
 
-The exact SFPG Rec 02 on-air framing is a members-only document, so this
-implementation uses a FlowStation-internal wire format. It interoperates
-**between FlowStation-aware endpoints**; it is **not guaranteed byte-compatible
+Contributed by **David Harcus, MM7FDM**. The exact SFPG Rec 02 on-air framing is a
+members-only document, so this implementation uses a FlowStation-internal wire
+format. It interoperates **between FlowStation-aware endpoints**; it is **not
+guaranteed byte-compatible
 with a COTS E2EE radio** (Motorola/Sepura E2EE modules) without the Rec 02 spec
 and captured vectors.
 

@@ -11,17 +11,18 @@ use super::server_notice::{Stage as NoticeStage, View as NoticeView};
 /// Cached, human-readable identity of this station, shown in every alert footer.
 #[derive(Debug, Clone)]
 pub struct StationInfo {
-    /// e.g. "FlowStation · MCC 901 / MNC 9999 · LA 1 · CC 3"
+    /// e.g. "Tightbeam · MCC 901 / MNC 9999 · LA 1 · CC 3"
     pub label: String,
 }
 
 impl StationInfo {
-    /// Build the label once from immutable config (network + cell identity + optional name).
+    /// Build the label once from immutable config (network + cell identity).
+    ///
+    /// The brand is the product name. `service_name` stays the systemd unit
+    /// (`bluestation-bs` on an installed station) and is not shown here.
     pub fn from_config(cfg: &SharedConfig) -> Self {
         let c = cfg.config();
-        let name = c.service_name.clone().unwrap_or_else(|| "FlowStation".to_string());
-        // Bound the (operator-controlled) name so the footer can't blow past Telegram's limit.
-        let name = truncate_chars(&name, STATION_LABEL_MAX_CHARS);
+        let name = truncate_chars(tetra_core::PRODUCT_NAME, STATION_LABEL_MAX_CHARS);
         let label = format!(
             "{} · MCC {} / MNC {} · LA {} · CC {}",
             name, c.net.mcc, c.net.mnc, c.cell.location_area, c.cell.colour_code
@@ -251,7 +252,10 @@ pub fn test_message(station: &StationInfo) -> String {
     frame(
         "✅",
         "Telegram alert test",
-        &["FlowStation alerts are configured correctly. You'll receive notifications here.".to_string()],
+        &[format!(
+            "{} alerts are configured correctly. You'll receive notifications here.",
+            tetra_core::PRODUCT_NAME
+        )],
         station,
     )
 }
@@ -276,7 +280,7 @@ pub fn dapnet(station: &StationInfo, prefix: &str, callsign: &str, text: &str) -
 /// changed (`changed` true). Missing values read "n/a" (e.g. no WAN lookup answered, no Wi-Fi).
 pub fn system_ip(station: &StationInfo, info: &crate::system_ip::SystemIpInfo, changed: bool) -> String {
     let host = truncate_chars(info.hostname.trim(), 64);
-    let host = if host.is_empty() { "FlowStation".to_string() } else { host };
+    let host = if host.is_empty() { tetra_core::PRODUCT_NAME.to_string() } else { host };
     let (emoji, title) = if changed {
         ("🔄", format!("{host}: network changed"))
     } else {
@@ -395,6 +399,19 @@ mod tests {
         assert!(m.contains("MCC 901"));
         let changed = system_ip(&station(), &info, true);
         assert!(changed.starts_with("🔄 <b>flowstationpi: network changed</b>"));
+    }
+
+    #[test]
+    fn system_ip_without_hostname_uses_product_name() {
+        let info = crate::system_ip::SystemIpInfo {
+            hostname: "  ".to_string(),
+            lan_ip: None,
+            iface: None,
+            wan_ip: None,
+            ssid: None,
+        };
+        let m = system_ip(&station(), &info, false);
+        assert!(m.contains(&format!("<b>{} is online</b>", tetra_core::PRODUCT_NAME)));
     }
 
     #[test]

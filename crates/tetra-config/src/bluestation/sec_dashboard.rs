@@ -133,7 +133,7 @@ pub struct CfgDashboard {
     /// Set username/password to protect the dashboard, or bind to 127.0.0.1 for host-only access.
     /// The optional private HTTP mode additionally requires a matching direct peer address.
     pub bind: String,
-    /// Optional explicit path to the Bost FlowStation git source directory used for OTA updates.
+    /// Optional explicit path to the Tightbeam git source directory used for OTA updates.
     /// When unset, the dashboard auto-detects by:
     ///   1. Walking up from the running binary path until a `.git` directory is found
     ///   2. Trying well-known install paths (/opt/bost-flowstation, legacy FlowStation paths)

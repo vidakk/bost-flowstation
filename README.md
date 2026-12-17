@@ -1,20 +1,20 @@
 <div align="center">
 
-<img src="contrib/logo/bost_flowstation_header.png" alt="Bost FlowStation" width="420"/>
+<img src="contrib/logo/bost_flowstation_header.png" alt="Tightbeam" width="420"/>
 
 ### Software-defined TETRA base station (fork), built in Rust for Raspberry Pi.
 
-[![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)](LICENSE)
+[![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org)
 [![Branch](https://img.shields.io/badge/branch-main-00d4a8.svg)](https://github.com/Aitorrio/bost-flowstation/tree/main)
 
 </div>
 
-## What is Bost FlowStation?
+## What is Tightbeam?
 
-**Bost FlowStation** is a fork of [FlowStation](https://github.com/razvanzeces/flowstation) focused on **easy Raspberry Pi installs** and **day-to-day operation from the web dashboard** — without living in SSH and `config.toml`.
+**Tightbeam** is a fork of [bost-flowstation](https://github.com/Aitorrio/bost-flowstation) by **Aitor, EA4HBL**. bost-flowstation is a fork of [FlowStation](https://github.com/razvanzeces/flowstation) by **Razvan Zeces / YO6RZV**, itself built on [tetra-bluestation](https://github.com/MidnightBlueLabs/tetra-bluestation). Tightbeam is the display name of this tree. It is focused on **easy Raspberry Pi installs** and **day-to-day operation from the web dashboard** — without living in SSH and `config.toml`. The name does not replace the upstream copyright or the contributors listed under [Credits](#credits).
 
-Based on FlowStation by **Razvan Zeces / YO6RZV** (itself built on [tetra-bluestation](https://github.com/MidnightBlueLabs/tetra-bluestation)). Improved by **Aitor, EA4HBL**.
+The upstream branch is **`main`**. Some changes in this tree were pulled from **`beta`**; those stay attributed to `beta`, and `beta` is not the upstream branch.
 
 **Tested hardware:** LimeSDR Mini 2.0 · SXceiver · µCell BB · Ettus USRP B210 (and XC7K325T clones) · Motorola MXP600 · Motorola MTM800E · Motorola MTM5400 · Motorola MTP850 · Sepura STP9000 · Sepura SRG3500 · Sepura SRG3900 · Sepura SC2229
 
@@ -65,9 +65,7 @@ Based on FlowStation by **Razvan Zeces / YO6RZV** (itself built on [tetra-bluest
 
 ---
 
-## On the `station` branch
-
-### Phone and PABX calls through Asterisk
+## Phone and PABX calls through Asterisk
 
 A private call addresses an ISSI and stays with the radios. A phone or PABX call carries the dialed digits, and with `[asterisk] enabled = true` those digits are sent to Asterisk.
 
@@ -83,9 +81,9 @@ A call that comes in from Asterisk with a short numeric caller is shown on the r
 
 The bridge is still a separate build: `cargo build --release --features asterisk`, with the ACELP library installed. The keys are in `example_config/config.toml`.
 
-### Packet data and the WAP proxy
+## Packet data and the WAP proxy
 
-`[cell_info.wap_ip]` serves the live status page as one WML card: radios registered, uptime, the station's LAN address, and a line per radio with its signal and idle time. Further radios continue on the next card. On this branch the station also accepts the radio's acknowledged advanced link and returns the page as SN-DATA on that link, and the grant that moves the radio onto the packet-data channel carries the NSAPI the radio requested. That is the exchange an MXP600 completes.
+`[cell_info.wap_ip]` serves the live status page as one WML card: radios registered, uptime, the station's LAN address, and a line per radio with its signal and idle time. Further radios continue on the next card. The station also accepts the radio's acknowledged advanced link and returns the page as SN-DATA on that link, and the grant that moves the radio onto the packet-data channel carries the NSAPI the radio requested. That is the exchange an MXP600 completes.
 
 `[cell_info.wap_proxy]` fetches `http` and `https` pages for the radios and hosts named there, converts each page into small WML decks, and serves the further decks of the same page from memory. Private, loopback and link-local addresses are refused unless that host is on the allowlist. Setup is in [WAP packet data](Docs/wap-setup.md).
 
@@ -169,7 +167,7 @@ dongle itself and what the correction does to the uplink: [`Docs/carrier-accurac
 2. Sign in with `admin` / `1234` (change them later under **System → Account**).
 
 <p align="center">
-  <img src="Docs/screenshots/01-login.png" alt="Bost FlowStation login screen" width="420"/>
+  <img src="Docs/screenshots/01-login.png" alt="Tightbeam login screen" width="420"/>
 </p>
 
 3. If setup is incomplete, the **Setup** wizard opens automatically (also available from the sidebar).
@@ -561,7 +559,7 @@ Restart, suspend, full power-off and OTA live in the **System** hero (top-right 
 - **Reiniciar** — soft restart of `bluestation-bs`
 - **Suspender** — soft standby: radio stack stops, dashboard stays up; the button becomes **Iniciar** to bring the station back
 - **Apagar** — full host shutdown (`systemctl poweroff`); you will likely need to cycle power to boot again
-- **OTA source** — default **installed repository** (the repository and branch the station was installed from, forks included), **Stable** / **Beta** (original repository `main` / `beta`) or a **custom git URL** with branch; persisted as `[dashboard] ota_channel` (`installed`, `stable`, `beta`, `custom` with `ota_repo` / `ota_branch`)
+- **OTA source** — default **installed repository** (the repository and branch the station was installed from, forks included), **Stable** (upstream `main`) / **Beta** (upstream `beta`; some changes here were pulled from it, and it is not the upstream branch) or a **custom git URL** with branch; persisted as `[dashboard] ota_channel` (`installed`, `stable`, `beta`, `custom` with `ota_repo` / `ota_branch`)
 - **Actualizar** — OTA on the selected channel: `git fetch` + `reset --hard` to that branch (keeps `target/` for incremental builds), rebuild only if the running binary is behind, install, restart
 
 When a newer commit is on GitHub for the **active channel**, a banner appears above the System hero and a matching badge shows in the sidebar (click → System).
@@ -610,7 +608,7 @@ Default after install remains `admin` / `1234` — change it here on first oppor
 Only if you are not using the installer:
 
 ```bash
-git clone https://github.com/Aitorrio/bost-flowstation.git -b bost
+git clone https://github.com/Aitorrio/bost-flowstation.git -b main
 cd bost-flowstation
 cp example_config/config.toml ./config.toml
 # Prefer phy_io.backend = "None" until RF is configured via Setup / Config
@@ -624,8 +622,8 @@ cargo build --release -p bluestation-bs
 
 | Branch | Purpose |
 |---|---|
-| **`main`** | This fork — install script, Setup, visual config, OTA, Spanish UI |
-| `beta` | Upstream active development |
+| **`main`** | Upstream. The installer and the stable OTA channel follow `main`. |
+| `beta` | Not the upstream branch. Some changes in this tree were pulled from `beta`. |
 
 ---
 
@@ -634,7 +632,7 @@ cargo build --release -p bluestation-bs
 - **This fork:** [github.com/Aitorrio/bost-flowstation](https://github.com/Aitorrio/bost-flowstation) (branch `main`)
 - **Community:** [Telegram](https://t.me/+CKsriSWVp_oxNTg0)
 
-DAPNET, Snom, GeoAlarm and the rest of the Asterisk setup are in the upstream docs. Phone and PABX routing on this branch is in [On the `station` branch](#on-the-station-branch). The Pi and dashboard path is documented here.
+DAPNET, Snom, GeoAlarm and the rest of the Asterisk setup are in the upstream docs. Phone and PABX routing is in [Phone and PABX calls through Asterisk](#phone-and-pabx-calls-through-asterisk). The Pi and dashboard path is documented here.
 
 ---
 
@@ -648,9 +646,12 @@ DAPNET, Snom, GeoAlarm and the rest of the Asterisk setup are in the upstream do
 - **David Harcus, MM7FDM** — TETRA authentication (TAA1), TEA2/TEA3, SCK OTAR, the Security dashboard page, USRP B210 support, the WAP packet-data (SNDCP) gateway with its live status page, end-to-end encryption (E2EE) of SDS, and individual call handover between the cells of a multi-cell station (PR #30).
 - **Sebastian, OE4SXM** ([sebastianmadl](https://github.com/sebastianmadl)) — roaming between stations over Brew (group and individual calls across stations, announced and unannounced cell reselection), multi-cell roaming (individual calls with the network follow the radio between cells, built on David's PR #30; cells sharing a location area; multi-cell stations roaming with other stations), the Infrastructure dashboard page (formerly Roaming / Cells) with the Brew server's cell list, configurable minimum access level and migration flag, group access and RX only from the Brew server, Multi Network, Fleet Control (station side), several cells on one SDR: the implementation in the dashboard (Cells page) and the rework of the configuration (SDR modes one cell / multi-carrier / multi-cell, computed centre frequencies, sample rate field, networks without a cell), live configuration beyond the first reload (ETSI review, live SDR gains and ppm, cell rebuild on an identity change, cells added and removed live, announced security changes, Brew waiting for calls, Fleet Control applied live), the SDR On/Off switch, the Fleet Control RF kill switch, text SDS to a talkgroup between stations (`group-sds`), groups where only listed radios talk (`talk_issis`), emergency calls end to end and the emergency ended at the radio (`emergency-end`), pre-coded status messages between stations and cells with acknowledgement (`status-msg`), text SDS kept while the Brew server is away (`sds-time`), the SC3 key change and SC1 authentication fixes, the presence check off by default with its warning after login and the follow-up checks of a signed-off radio, the System page CPU, clock and power supply on a Raspberry Pi, Telegram "System IP info" and limited retransmission warnings, the Brew server update notice (`server-notice`), guests and own radios in one group on a station with its own MCC/MNC, "Apply & Restart" keeping the live config, RX alignment (levels in dBm and S value from a measured table, `rssi-dbm`), the ETSI TX measurement and TX DC offset trim with the SDR++ trim guide, the complete German dashboard translation and umlauts in the SDS log, config saves that are checked against the current file and keep comments and hand-written settings (Config page, Infrastructure, Setup, profiles, Fleet Control), the call end on the Brew server when the call timeout cuts an over, English changelog.
 - **Chris, DN9CHO** ([dn9cho](https://github.com/dn9cho)) — APRS weather station reports from aprs.fi on the radio (`APRSWX` SDS command, on request or as a periodic send, configurable live in the WX card of the dashboard), plus fixes for group calls cut off after six minutes and for radios scanning more than 12 groups.
+- **AI assistance** — Claude (Anthropic) and Grok (xAI) helped with implementation, the Tightbeam name and mark, and documentation. That does not replace the people named above.
 
 ---
 
 ## License
 
-Apache 2.0 — see [LICENSE](LICENSE)
+Copyright in the Cargo workspace authors and in the Debian package metadata stays **Razvan Zeces / FlowStation.Dev**. Tightbeam is the display name of this fork.
+
+The workspace `license` field in `Cargo.toml` is MIT. The [`LICENSE`](LICENSE) file in this repository is the Apache License 2.0 text, and `crates/tetra-security` is Apache-2.0 because its known-answer vectors and the independent TEA/TAA1 notes follow Midnight Blue's [TETRA_crypto](https://github.com/MidnightBlueLabs/TETRA_crypto) (Apache-2.0).

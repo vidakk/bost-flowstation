@@ -140,7 +140,7 @@ pub fn spawn_monitor(cfg: SharedConfig, sink: Option<TelegramAlertSink>) {
 fn run(cfg: SharedConfig, sink: Option<TelegramAlertSink>) {
     let http = reqwest::blocking::Client::builder()
         .timeout(WAN_TIMEOUT)
-        .user_agent("FlowStation")
+        .user_agent(tetra_core::PRODUCT_NAME)
         .build()
         .unwrap_or_default();
     let mut announced: Option<SystemIpInfo> = None;

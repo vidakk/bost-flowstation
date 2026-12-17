@@ -237,7 +237,7 @@ impl Sndcp {
         // blow the WAP page budget; the renderer's size ladder trims further if needed.
         let radio_lines = crate::radio_directory::lines(16).iter().map(Self::format_radio_line).collect();
         wap_status::WapStatusSnapshot {
-            title: "FlowStation".to_string(),
+            title: tetra_core::PRODUCT_NAME.to_string(),
             version: tetra_core::PRODUCT_VERSION.to_string(),
             state: "ON AIR".to_string(),
             registered_ms: reg.registered_radios() as u32,
@@ -872,7 +872,7 @@ mod tests {
     }
 
     fn test_snapshot() -> wap_status::WapStatusSnapshot {
-        wap_status::WapStatusSnapshot { title: "FlowStation".into(), version: "v0.5.4".into(), state: "ON AIR".into(), health: "OK".into(), ..Default::default() }
+        wap_status::WapStatusSnapshot { title: "Tightbeam".into(), version: "v0.5.4".into(), state: "ON AIR".into(), health: "OK".into(), ..Default::default() }
     }
 
     // ---- §5.3 PDCH channel allocation ----
@@ -968,7 +968,7 @@ mod tests {
         assert_eq!(udp.src_port, 9200);
         assert_eq!(udp.dst_port, 49152, "ports swapped");
         let body = String::from_utf8_lossy(udp.payload);
-        assert!(body.contains("FlowStation"), "rendered status page");
+        assert!(body.contains("Tightbeam"), "rendered status page");
     }
 
     #[test]
