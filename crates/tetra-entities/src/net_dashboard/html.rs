@@ -25578,7 +25578,7 @@ pub const LOGIN_HTML: &str = r##"<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#eceff4">
+<meta name="theme-color" content="#090d14">
 <title>{{PRODUCT_NAME}}</title>
 <link rel="icon" href="/favicon.png" type="image/png" sizes="32x32">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -25586,10 +25586,10 @@ pub const LOGIN_HTML: &str = r##"<!DOCTYPE html>
 <link rel="apple-touch-icon" href="/favicon.png">
 <style>
 :root{
-  --bg:#eceff4;--bg2:#ffffff;--bg3:#e6eaf1;--bg4:#d6dde7;
-  --border:#dde3ec;--border2:#c4cdd9;
-  --text:#16202e;--text2:#3d4f66;--text3:#5f7188;
-  --accent:#00876a;--accent2:#1565c0;--danger:#c0203a;
+  --bg:#090d14;--bg2:#111824;--bg3:#19212f;--bg4:#232e40;
+  --border:#232e40;--border2:#33415a;
+  --text:#eef3fb;--text2:#94abc9;--text3:#4c628a;
+  --accent:#00d4a8;--accent2:#4da6ff;--danger:#ff4d6d;
   --mono:'ui-monospace','Cascadia Code','Consolas','Liberation Mono','Menlo',monospace;
   --sans: 'ui-sans-serif', system-ui, -apple-system, 'Segoe UI', 'Microsoft YaHei', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'WenQuanYi Micro Hei', sans-serif;
 }
@@ -25600,24 +25600,24 @@ body{
   display:flex;align-items:center;justify-content:center;
   min-height:100vh;min-height:100dvh;
   padding:max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
-  /* Premium light backdrop: faint dot-grid texture + soft brand glows */
+  color-scheme:dark;
   background:
-    radial-gradient(circle at 1px 1px, rgba(30,45,70,0.05) 1px, transparent 0) 0 0/22px 22px,
-    radial-gradient(900px 520px at 18% 6%, rgba(21,101,192,0.07), transparent 55%),
-    radial-gradient(900px 560px at 84% 96%, rgba(0,135,106,0.07), transparent 55%),
+    radial-gradient(circle at 1px 1px, rgba(238,243,251,0.045) 1px, transparent 0) 0 0/22px 22px,
+    radial-gradient(900px 520px at 18% 6%, rgba(77,166,255,0.10), transparent 55%),
+    radial-gradient(900px 560px at 84% 96%, rgba(0,212,168,0.08), transparent 55%),
     var(--bg);
   -webkit-tap-highlight-color:transparent;
 }
 
 .login-card{
   width:100%;max-width:380px;
-  background:linear-gradient(180deg, #ffffff 0%, #f7f9fc 100%);
+  background:linear-gradient(180deg, #111824 0%, #0c121c 100%);
   border:1px solid var(--border);
   border-radius:16px;
   box-shadow:
-    0 22px 54px -22px rgba(30,45,70,0.28),
-    0 6px 16px rgba(30,45,70,0.10),
-    inset 0 1px 0 rgba(255,255,255,0.8);
+    0 22px 54px -22px rgba(0,0,0,0.65),
+    0 6px 16px rgba(0,0,0,0.35),
+    inset 0 1px 0 rgba(255,255,255,0.04);
   padding:38px 32px 30px;
   position:relative;overflow:hidden;
 }
@@ -25634,7 +25634,7 @@ body{
 .logo-kicker{
   font-family:var(--mono);font-size:11px;font-weight:700;
   letter-spacing:0.22em;text-transform:uppercase;
-  color:var(--text3);
+  color:var(--text2);
   padding-left:0.22em;
 }
 
@@ -25675,14 +25675,14 @@ input:focus{border-color:var(--accent2);background:var(--bg4);}
 
 .btn-login{
   width:100%;
-  background:linear-gradient(180deg, #00a07e 0%, var(--accent) 100%);
-  color:#ffffff;font-weight:700;letter-spacing:0.04em;
+  background:linear-gradient(180deg, #00e6b8 0%, var(--accent) 100%);
+  color:#06241c;font-weight:700;letter-spacing:0.04em;
   border:none;border-radius:8px;
   padding:13px 16px;font-family:var(--sans);font-size:14px;
   cursor:pointer;
   margin-top:6px;
   transition:transform 0.05s, box-shadow 0.15s, filter 0.15s;
-  box-shadow:0 6px 16px -4px rgba(0,135,106,0.45);
+  box-shadow:0 6px 16px -4px rgba(0,212,168,0.45);
 }
 .btn-login:hover{filter:brightness(1.05);}
 .btn-login:active{transform:translateY(1px);}
@@ -25758,22 +25758,18 @@ input:focus{border-color:var(--accent2);background:var(--bg4);}
     <div class="err" id="err"></div>
   </form>
 
-  <div class="footer">
-    <a href="{{PRODUCT_REPO_URL}}" target="_blank" rel="noopener">{{PRODUCT_REPO_LABEL}}</a><br>
-    <span id="login-credit">Enhanced version by Aitor, EA4HBL</span>
-  </div>
 </div>
 
 <script>
 const LOGIN_I18N={
-  pt:{user:'Utilizador',pass:'Palavra-passe',enter:'Entrar',entering:'A iniciar sessão…',bad:'Credenciais incorretas',err:'Erro de acesso (',net:'Erro de rede: ',credit:'Versão melhorada por Aitor, EA4HBL',title:'Iniciar sessão'},
-  fr:{user:'Utilisateur',pass:'Mot de passe',enter:'Se connecter',entering:'Connexion…',bad:'Identifiants incorrects',err:'Erreur de connexion (',net:'Erreur réseau : ',credit:'Version améliorée par Aitor, EA4HBL',title:'Connexion'},
-  en:{user:'Username',pass:'Password',enter:'Sign in',entering:'Signing in…',bad:'Invalid credentials',err:'Login error (',net:'Network error: ',credit:'Enhanced version by Aitor, EA4HBL',title:'Sign in'},
-  es:{user:'Usuario',pass:'Contraseña',enter:'Entrar',entering:'Entrando…',bad:'Credenciales incorrectas',err:'Error de acceso (',net:'Error de red: ',credit:'Versión mejorada por Aitor, EA4HBL',title:'Acceso'},
-  de:{user:'Benutzer',pass:'Passwort',enter:'Anmelden',entering:'Anmeldung…',bad:'Ungültige Anmeldedaten',err:'Anmeldefehler (',net:'Netzwerkfehler: ',credit:'Verbesserte Version von Aitor, EA4HBL',title:'Anmeldung'},
-  ro:{user:'Utilizator',pass:'Parolă',enter:'Autentificare',entering:'Se autentifică…',bad:'Date de autentificare greșite',err:'Eroare de acces (',net:'Eroare de rețea: ',credit:'Versiune îmbunătățită de Aitor, EA4HBL',title:'Acces'},
-  hu:{user:'Felhasználó',pass:'Jelszó',enter:'Belépés',entering:'Belépés…',bad:'Hibás hitelesítő adatok',err:'Belépési hiba (',net:'Hálózati hiba: ',credit:'Fejlesztett verzió: Aitor, EA4HBL',title:'Belépés'},
-  zh:{user:'用户名',pass:'密码',enter:'登录',entering:'登录中…',bad:'凭据无效',err:'登录错误 (',net:'网络错误: ',credit:'改进版本：Aitor, EA4HBL',title:'登录'},
+  pt:{user:'Utilizador',pass:'Palavra-passe',enter:'Entrar',entering:'A iniciar sessão…',bad:'Credenciais incorretas',err:'Erro de acesso (',net:'Erro de rede: ',title:'Iniciar sessão'},
+  fr:{user:'Utilisateur',pass:'Mot de passe',enter:'Se connecter',entering:'Connexion…',bad:'Identifiants incorrects',err:'Erreur de connexion (',net:'Erreur réseau : ',title:'Connexion'},
+  en:{user:'Username',pass:'Password',enter:'Sign in',entering:'Signing in…',bad:'Invalid credentials',err:'Login error (',net:'Network error: ',title:'Sign in'},
+  es:{user:'Usuario',pass:'Contraseña',enter:'Entrar',entering:'Entrando…',bad:'Credenciales incorrectas',err:'Error de acceso (',net:'Error de red: ',title:'Acceso'},
+  de:{user:'Benutzer',pass:'Passwort',enter:'Anmelden',entering:'Anmeldung…',bad:'Ungültige Anmeldedaten',err:'Anmeldefehler (',net:'Netzwerkfehler: ',title:'Anmeldung'},
+  ro:{user:'Utilizator',pass:'Parolă',enter:'Autentificare',entering:'Se autentifică…',bad:'Date de autentificare greșite',err:'Eroare de acces (',net:'Eroare de rețea: ',title:'Acces'},
+  hu:{user:'Felhasználó',pass:'Jelszó',enter:'Belépés',entering:'Belépés…',bad:'Hibás hitelesítő adatok',err:'Belépési hiba (',net:'Hálózati hiba: ',title:'Belépés'},
+  zh:{user:'用户名',pass:'密码',enter:'登录',entering:'登录中…',bad:'凭据无效',err:'登录错误 (',net:'网络错误: ',title:'登录'},
 };
 const STATION_LANG=(s=>s.indexOf('{{')===0?'':s)('{{STATION_LANG}}');
 const _pref=String(localStorage.getItem('fs_lang')||STATION_LANG||navigator.language||'en').toLowerCase().split('-')[0];
@@ -25784,7 +25780,6 @@ document.title='{{PRODUCT_NAME}} — '+L.title;
 document.getElementById('lbl-user').textContent=L.user;
 document.getElementById('lbl-pass').textContent=L.pass;
 document.getElementById('submit-btn').textContent=L.enter;
-document.getElementById('login-credit').textContent=L.credit;
 
 const form = document.getElementById('login-form');
 const errBox = document.getElementById('err');
