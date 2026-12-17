@@ -282,18 +282,9 @@ fn fetch_remote_version(client: &reqwest::blocking::Client, slug: &str, branch: 
     parse_bost_version_from_lib_rs(&text)
 }
 
-/// Changelogs to read for the update notes, in order: `CHANGELOG.md` (Spanish) for a Spanish
-/// station, otherwise `CHANGELOG_en.md` (English, same entries) with the Spanish file as fallback
-/// for branches that do not have it.
-fn changelog_files_for(lang: &str) -> &'static [&'static str] {
-    if lang == "es" { &["CHANGELOG.md"] } else { &["CHANGELOG_en.md", "CHANGELOG.md"] }
-}
-
-fn fetch_changelog_md(client: &reqwest::blocking::Client, slug: &str, branch: &str, lang: &str) -> Option<String> {
-    changelog_files_for(lang).iter().find_map(|file| {
-        let url = format!("https://raw.githubusercontent.com/{slug}/{branch}/{file}");
-        client.get(&url).send().and_then(|r| r.error_for_status()).ok()?.text().ok()
-    })
+fn fetch_changelog_md(client: &reqwest::blocking::Client, slug: &str, branch: &str) -> Option<String> {
+    let url = format!("https://raw.githubusercontent.com/{slug}/{branch}/CHANGELOG.md");
+    client.get(&url).send().and_then(|r| r.error_for_status()).ok()?.text().ok()
 }
 
 fn fetch_release_body(client: &reqwest::blocking::Client, slug: &str, version: &str) -> Option<String> {
@@ -390,12 +381,11 @@ fn resolve_notes(
     current_version: &str,
     remote_version: Option<&str>,
     commits: &[ChangelogEntry],
-    lang: &str,
 ) -> (Option<String>, NotesSource) {
     let local = SemVer::parse(current_version);
     let remote = remote_version.and_then(SemVer::parse);
 
-    if let Some(md) = fetch_changelog_md(client, slug, branch, lang) {
+    if let Some(md) = fetch_changelog_md(client, slug, branch) {
         if let Some(notes) = notes_from_changelog(&md, local, remote) {
             return (Some(notes), NotesSource::Changelog);
         }
@@ -424,13 +414,11 @@ fn resolve_notes(
 /// ([`is_docs_only_path`]), which costs a compare call whenever the tip differs.
 ///
 /// `with_notes=false` (boot/badge): tip SHA, remote version and compare (≤3 HTTPS calls).
-/// `with_notes=true` (OTA modal): also fetch the changelog when an update exists.
-/// `lang`: the station language; anything but `es` reads the English changelog.
+/// `with_notes=true` (OTA modal): also fetch `CHANGELOG.md` when an update exists.
 pub fn check_for_update(
     current_version: &str,
     source: &crate::net_dashboard::ota_channel::OtaSource,
     with_notes: bool,
-    lang: &str,
 ) -> UpdateCheck {
     let channel = source.channel.clone();
     let branch = source.branch.clone();
@@ -496,7 +484,6 @@ pub fn check_for_update(
                             current_version,
                             remote_version.as_deref(),
                             &changelog,
-                            lang,
                         );
                         if release_notes.is_none() && changelog.is_empty() {
                             changelog_truncated = true;
@@ -588,13 +575,6 @@ pub fn check_for_update(
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn notes_use_the_english_changelog_except_for_spanish() {
-        assert_eq!(super::changelog_files_for("es"), &["CHANGELOG.md"]);
-        assert_eq!(super::changelog_files_for("de"), &["CHANGELOG_en.md", "CHANGELOG.md"]);
-        assert_eq!(super::changelog_files_for("en"), &["CHANGELOG_en.md", "CHANGELOG.md"]);
-    }
-
     use super::*;
 
     #[test]
@@ -602,7 +582,7 @@ mod tests {
         assert!(is_docs_only_path("Docs/architecture.md"));
         assert!(is_docs_only_path("Docs/img/cells.png"));
         assert!(is_docs_only_path("README.md"));
-        assert!(is_docs_only_path("CHANGELOG_en.md"));
+        assert!(is_docs_only_path("CHANGELOG.md"));
         assert!(!is_docs_only_path("crates/tetra-core/src/lib.rs"));
         assert!(!is_docs_only_path("example_config/config.toml"));
         assert!(!is_docs_only_path("contrib/install/install-bost.sh"));

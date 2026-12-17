@@ -856,14 +856,13 @@ fn main() {
     eprintln!("░▀█▀░█▀▀░▀█▀░█▀▄░█▀█░░░░░░░░░█▀▀░█░░░█▀█░█░█░█▀▀░▀█▀░█▀█░▀█▀░▀█▀░█▀█░█▀█");
     eprintln!("░░█░░█▀▀░░█░░█▀▄░█▀█░░░▄▄▄░░░█▀▀░█░░░█░█░█▄█░▀▀█░░█░░█▀█░░█░░░█░░█░█░█░█");
     eprintln!("░░▀░░▀▀▀░░▀░░▀░▀░▀░▀░░░░░░░░░▀░░░▀▀▀░▀▀▀░▀░▀░▀▀▀░░▀░░▀░▀░░▀░░▀▀▀░▀▀▀░▀░▀\n");
-    eprintln!("  {} — improved by Aitor, EA4HBL", tetra_core::PRODUCT_NAME);
+    eprintln!("  {}", tetra_core::PRODUCT_NAME);
     eprintln!("  {}", tetra_core::PRODUCT_REPO_URL);
     eprintln!(
         "  Version: {} ({})",
         tetra_core::STACK_VERSION,
         tetra_core::VERSION_BASED_ON
     );
-    eprintln!("  Upstream credit: Razvan Zeces / FlowStation.network");
 
     // Parse command-line arguments
     let args = Args::parse();

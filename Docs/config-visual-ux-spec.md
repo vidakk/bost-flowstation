@@ -1,36 +1,34 @@
-# Spec UX — Configurador visual y perfiles
+# UX spec — visual configurator and profiles
 
 > Sketch for FlowStation v0.4. Apply no longer always restarts: a save that
 > the station can take in place does. Current behaviour is in the README
 > (Config, live settings) and [`architecture.md`](architecture.md).
 
+Inspired by `BTS Mia/bts-web/static/settings.html`, built into the FlowStation v0.4 dashboard (`page-config`).
 
+## Goals
 
-Inspirado en `BTS Mia/bts-web/static/settings.html`, integrado en el dashboard FlowStation v0.4 (`page-config`).
+1. Operate RF / the TETRA network / Brew **without hand-editing TOML**.
+2. Orthogonal catalogues: **Cell profiles** × **Brew profiles**.
+3. Explicit apply → materialises `config.toml` → restart.
+4. Keep the raw TOML editor as an escape hatch (collapsed).
 
-## Objetivos
-
-1. Operar RF / red TETRA / Brew **sin editar TOML a mano**.
-2. Catálogos ortogonales: **Cell profiles** × **Brew profiles**.
-3. Apply explícito → materializa `config.toml` → restart.
-4. Mantener el editor TOML raw como escape hatch (colapsado).
-
-## Pantalla Config (orden)
+## Config screen (order)
 
 ```
 [Profiles]     Cell profile ▾   Brew profile ▾   [Apply & Restart]  [Save as…]
 [RF]           TX/RX Hz, PPM, device, antennas, gains, Auto carrier
 [Network]      MCC/MNC, LA, colour, duplex, services, hangtime, T351…
 [Brew]         enable, host, port, tls, user, password, reconnect…
-[Access…]      whitelist / integraciones existentes (sin cambio)
-[Advanced]     <details> editor TOML crudo
+[Access…]      whitelist / existing integrations (unchanged)
+[Advanced]     <details> raw TOML editor
 ```
 
-## Catálogos
+## Catalogues
 
 ### Cell profile (`profiles/cell/<name>.json`)
 
-JSON con subárboles:
+JSON with subtrees:
 
 ```json
 {
@@ -40,7 +38,7 @@ JSON con subárboles:
 }
 ```
 
-Sin sección `brew`. Campos Station/Integrations no se guardan aquí.
+No `brew` section. Station/Integrations fields are not stored here.
 
 ### Brew profile (`profiles/brew/<name>.json`)
 
@@ -60,9 +58,9 @@ Sin sección `brew`. Campos Station/Integrations no se guardan aquí.
 }
 ```
 
-Selección especial **Sin Brew / Offline** → al apply se elimina `[brew]` del TOML.
+Special selection **No Brew / Offline** → on apply, `[brew]` is removed from the TOML.
 
-### Activo (`profiles/active.json`)
+### Active (`profiles/active.json`)
 
 ```json
 { "cell": "Default", "brew": "MNO-LAN" }
@@ -70,54 +68,54 @@ Selección especial **Sin Brew / Offline** → al apply se elimina `[brew]` del 
 
 `brew: null` = offline.
 
-## Flujos
+## Flows
 
-### Editar formulario vivo
+### Edit the live form
 
-1. `GET /api/visual-config` → rellena formularios desde TOML actual (password masked).
-2. `POST /api/visual-config` → merge campos en TOML → validate → `.bak` → write.
-3. Banner: “Reinicia para aplicar RF/red/Brew”.
+1. `GET /api/visual-config` → fills the forms from the current TOML (password masked).
+2. `POST /api/visual-config` → merge fields into the TOML → validate → `.bak` → write.
+3. Banner: "Restart to apply RF/network/Brew".
 
-### Guardar como perfil
+### Save as a profile
 
-- **Save Cell profile**: captura formularios RF+Network → `POST /api/profiles/cell`.
-- **Save Brew profile**: captura formulario Brew → `POST /api/profiles/brew`.
+- **Save Cell profile**: captures the RF+Network forms → `POST /api/profiles/cell`.
+- **Save Brew profile**: captures the Brew form → `POST /api/profiles/brew`.
 
 ### Apply & Restart
 
-1. Usuario elige Cell + Brew (o Offline).
+1. The user picks Cell + Brew (or Offline).
 2. `POST /api/profiles/apply` `{ "cell": "Lab", "brew": "MNO-LAN"|null, "restart": true }`.
-3. Backend: merge en TOML vivo (preserva dashboard/security/integraciones) → validate → write → opcional `restart` vía canal de control existente (el frontend ya usa `wsSend({type:'restart'})`).
+3. Backend: merge into the live TOML (keeps dashboard/security/integrations) → validate → write → optional `restart` through the existing control channel (the frontend already uses `wsSend({type:'restart'})`).
 
-### First-run
+### First run
 
-Si no hay perfiles: importar Cell desde TOML actual (sin brew) como `"Default"`; si hay `[brew]`, crear brew profile `"Default Brew"` y marcar activo.
+If there are no profiles: import the Cell from the current TOML (without brew) as `"Default"`; if `[brew]` is present, create a brew profile `"Default Brew"` and mark it active.
 
 ## Auto (RF)
 
-Botón junto a `main_carrier` / `rx_freq`:
+Button next to `main_carrier` / `rx_freq`:
 
-- Requiere `freq_band == 4`, `reverse_operation == false`, TX Hz y duplex (tabla o custom).
-- `main_carrier = (tx - 400_000_000 - offset) / 25_000` (entero).
+- Requires `freq_band == 4`, `reverse_operation == false`, TX Hz and duplex (table or custom).
+- `main_carrier = (tx - 400_000_000 - offset) / 25_000` (integer).
 - `rx_freq = tx - duplex_hz`.
 
 ## APIs
 
-| Método | Path | Rol |
+| Method | Path | Role |
 |---|---|---|
-| GET | `/api/visual-config` | Formulario tipado actual |
-| POST | `/api/visual-config` | Guardar formulario → TOML |
-| GET | `/api/profiles/cell` | Listar |
+| GET | `/api/visual-config` | Current typed form |
+| POST | `/api/visual-config` | Save form → TOML |
+| GET | `/api/profiles/cell` | List |
 | GET/POST/PUT/DELETE | `/api/profiles/cell/<name>` | CRUD |
-| POST | `/api/profiles/cell/<name>/duplicate` | Duplicar |
-| GET | `/api/profiles/brew` | Listar |
+| POST | `/api/profiles/cell/<name>/duplicate` | Duplicate |
+| GET | `/api/profiles/brew` | List |
 | GET/POST/PUT/DELETE | `/api/profiles/brew/<name>` | CRUD |
-| GET | `/api/profiles/active` | Selección activa |
-| POST | `/api/profiles/apply` | Combinar + escribir TOML |
+| GET | `/api/profiles/active` | Active selection |
+| POST | `/api/profiles/apply` | Combine + write TOML |
 
-## Persistencia
+## Persistence
 
-Directorio hermano al `config.toml`:
+Directory next to `config.toml`:
 
 ```
 <config_dir>/profiles/cell/*.json
@@ -125,14 +123,14 @@ Directorio hermano al `config.toml`:
 <config_dir>/profiles/active.json
 ```
 
-Sin SQLite (nativo Rust, portable al `.deb`).
+No SQLite (native Rust, portable to the `.deb`).
 
 ## i18n
 
-Claves EN/ES mínimas en el diccionario del dashboard (`cfg_visual_*`, `profiles_*`).
+Minimum EN/ES keys in the dashboard dictionary (`cfg_visual_*`, `profiles_*`).
 
-## Fuera de alcance v1
+## Out of scope for v1
 
-- Perfiles RF y Network **separados** (v1 = un Cell profile conjunto, como BTS Mia).
-- Editor tipado de vecinos CA / SDS command control / Asterisk (siguen en TOML o cards existentes).
-- Apply en caliente sin restart.
+- **Separate** RF and Network profiles (v1 = one combined Cell profile, as in BTS Mia).
+- Typed editor for CA neighbours / SDS command control / Asterisk (they stay in TOML or the existing cards).
+- Hot apply without a restart.

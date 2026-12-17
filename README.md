@@ -2,66 +2,36 @@
 
 <img src="contrib/logo/bost_flowstation_header.png" alt="TETRA Voxcaster" width="420"/>
 
-### Software-defined TETRA base station (fork), built in Rust for Raspberry Pi.
+### Software-defined TETRA base station, built in Rust for Raspberry Pi.
 
 [![License](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](LICENSE)
 [![Built with Rust](https://img.shields.io/badge/built%20with-Rust-orange.svg)](https://www.rust-lang.org)
-[![Branch](https://img.shields.io/badge/branch-main-00d4a8.svg)](https://github.com/Aitorrio/bost-flowstation/tree/main)
+[![Branch](https://img.shields.io/badge/branch-main-00d4a8.svg)](https://github.com/vidakk/bost-flowstation/tree/main)
 
 </div>
 
 ## What is TETRA Voxcaster?
 
-**TETRA Voxcaster** is a fork of [bost-flowstation](https://github.com/Aitorrio/bost-flowstation) by **Aitor, EA4HBL**. bost-flowstation is a fork of [FlowStation](https://github.com/razvanzeces/flowstation) by **Razvan Zeces / YO6RZV**, itself built on [tetra-bluestation](https://github.com/MidnightBlueLabs/tetra-bluestation). TETRA Voxcaster is the display name of this tree. It is focused on **easy Raspberry Pi installs** and **day-to-day operation from the web dashboard** — without living in SSH and `config.toml`. The name does not replace the upstream copyright or the contributors listed under [Credits](#credits).
+**TETRA Voxcaster** is a software-defined TETRA base station for the Raspberry Pi, run from the web dashboard. It is built on [bost-flowstation](https://github.com/Aitorrio/bost-flowstation) by **Aitor, EA4HBL** and the bost-flowstation contributors named under [Credits](#credits). bost-flowstation is a fork of [FlowStation](https://github.com/razvanzeces/flowstation) by **Razvan Zeces / YO6RZV**, itself built on [tetra-bluestation](https://github.com/MidnightBlueLabs/tetra-bluestation). The display name does not replace the upstream copyright.
 
-The upstream branch is **`main`**. Some changes in this tree were pulled from **`beta`**; those stay attributed to `beta`, and `beta` is not the upstream branch.
+This tree tracks bost-flowstation **`main`**. Some changes were pulled from **`beta`**; those stay attributed to `beta`.
 
 **Tested hardware:** LimeSDR Mini 2.0 · SXceiver · µCell BB · Ettus USRP B210 (and XC7K325T clones) · Motorola MXP600 · Motorola MTM800E · Motorola MTM5400 · Motorola MTP850 · Sepura STP9000 · Sepura SRG3500 · Sepura SRG3900 · Sepura SC2229
 
-> Protocol details, Brew theory, Asterisk/DAPNET/GeoAlarm and upstream bug history live in the [original FlowStation README](https://github.com/razvanzeces/flowstation/blob/main/README.md). This page documents **what this fork adds** and **how to run it**. How the process is built: [`Docs/architecture.md`](Docs/architecture.md).
+> Protocol details, Brew theory, Asterisk/DAPNET/GeoAlarm and upstream bug history live in the [original FlowStation README](https://github.com/razvanzeces/flowstation/blob/main/README.md). This page is how to run this station, and what it adds on top of bost-flowstation v0.8.1. How the process is built: [`Docs/architecture.md`](Docs/architecture.md).
 
 ---
 
-## What’s new in this fork
+## What this tree adds
 
-| Capability | Why it matters |
+On top of bost-flowstation **v0.8.1**:
+
+| Change | What you see |
 |---|---|
-| One-command Pi install | Boots with RF off so the dashboard is always reachable |
-| First-run **Setup** wizard | Install SDR drivers and finish RF / net / Brew from the browser |
-| Visual **Config** (Cell × Brew profiles) | Switch networks without hand-editing TOML |
-| **LST Dispatch** console | Local group/private voice + SDS from the browser (HTTPS) |
-| Access control & U-STATUS remote control in GUI | Whitelist + walkie commands (`ip` / `temp` / `info` / `restart`…) without SSH |
-| **System** control panel | Restart, suspend, full power-off, **OTA**, and **panel account** from the dashboard |
-| Sidebar update badge | Glance notice when a newer commit is available on the **active OTA channel** |
-| Spanish-first UI (multi-language) | Ready for operators who prefer ES |
-| **Multi-cell** *(new in v0.5.0)* | One station, several SDRs: each SDR is one more TETRA cell, linked for calls, SDS and handover |
-| **Roaming between stations** *(new in v0.5.6)* | Separate stations on one Brew server keep a radio's group and individual calls when it changes station |
-| **Multi-cell roaming** and **Infrastructure** page *(new in v0.5.6, first called Roaming / Cells)* | Calls follow the radio between the cells of a station, cells can share a location area, multi-cell stations roam with other stations; one dashboard page for cells, neighbours and reselection |
-| **Group access from the Brew server** *(new in v0.5.6)* | Allow / block list and RX only per group, set on the brew-server and enforced on air: refused attachment, no floor for listeners, emergency always passes |
-| **Multi Network** *(new in v0.5.6)* | One network per cell, migration (ETSI 16.4.1.1 b) and radios of other networks through the Brew server; the cell a radio uses decides the network it talks in (e.g. own Brew network or TetraPack / Brandmeister); switch on the **Infrastructure** page (off removes the extra networks again; with several networks the Brew profile select shows "Multi Network active") |
-| **Fleet Control** *(new in v0.5.11)* | Manage many stations from the Brew server: software and state at a glance, remote and live update, maintenance banner and restart, read and change the config (applied live where possible), RF kill switch, graphs and alarms; each station opts in |
-| **Cells page** and **several cells on one SDR** *(new in v0.6.7)* | One page for every SDR and the cells it carries; cells that name the same SDR share it (modes one cell, multi-carrier, multi-cell) |
-| **Live configuration** *(new in v0.6.9)* | A save applies at once where it can: Brew link (waits for running network calls), SDR gains / antennas / ppm, cells added or removed, colour code / MCC-MNC / carrier (rebuilds only that cell), security class and keys (announced to the radios); a restart only when a setting needs one |
-| **SDR On/Off switch** *(new in v0.7.0)* | Take an additional SDR off the air and back on from the Cells page, live, with its settings kept in `config.toml` |
-| **Group SDS between stations** *(new in v0.7.0)* | A text message to a talkgroup reaches the group's radios on every station of the Brew server (`group-sds`) |
-| **Groups where only listed radios talk** *(new in v0.7.1)* | The Brew server names the ISSIs that may talk on a group; every admitted radio listens, emergency calls always pass |
-| **Emergency calls end to end** *(new in v0.8.0)* | The emergency priority passes between radios and the network both ways; the server's "End emergency" also releases the radio's emergency call |
-| **Emergency ended at the radio** *(new in v0.8.0)* | When the user ends the emergency at the radio during its emergency call, the alarm is cleared at once and the Brew server is told (`emergency-end`) |
-| **Pre-coded status messages** *(new in v0.8.0)* | A status stays a status between stations and cells (`status-msg`), reaches the members of a group, and can be acknowledged to the sender with FE00 / FE05 (`[status] ack`, TCCA TTR 001-01 clause 11) |
-| **Text messages wait for the server** *(new in v0.8.0)* | Text SDS sent while the Brew link is down are kept (200 messages, 30 minutes) and sent when it is back, with the time the station received them (`sds-time`) |
-| **Ambience Listening (SS-AL)** *(new in v0.5.4)* | Dispatcher-invoked receive-only call: a supporting radio connects and keys its mic on its own (indicated on the radio, not covert) |
-| **Request for Location (LIP)** *(new in v0.5.4)* | Dispatcher asks a radio for its position (once or polled); the LIP report reaches the console that requested it |
-| **Carrier calculator and update source** *(new in v0.5.8)* | Config → RF fills band, offset, main carrier and RX from the downlink frequency, for every band and duplex table; updates from any repository and branch without SSH |
-| **RX gain calibration** *(new in v0.5.9)* | RF page sweeps LNA and PGA on the live SDR (SX1255/SX1257, LimeSDR) and measures noise floor and LO/DC leak per step |
-| **Per-ISSI home mode text** *(new in v0.5.14)* | An individual text per listed radio while it is registered, resend time in seconds |
-| **WireGuard and sensor graphs** *(new in v0.6.0)* | Tunnel and peers set up on the Network tab; System tab graphs for power, temperatures and voltages |
-| **Telegram alerts** | Radio connect / disconnect, radio dropped (T351), LIP, Brew backhaul, station health and warnings to a Telegram chat; optional "System IP info" *(v0.7.0)*; at most one retransmission warning per radio every 10 minutes *(v0.8.1)* |
-| **System page: board, CPU and power supply** *(new in v0.8.0)* | Board, core and clock on a Raspberry Pi, under-voltage and throttling, Pi 4 core and SDRAM voltages |
-| **Presence check** *(off by default since v0.7.0)* | Optional check of silent radios (`presence_check_secs`); the dashboard warns after login while it runs; see [Radio presence](Docs/radio-presence.md) |
-| **Stun and unstun from the Brew server** *(v0.8.1)* | Temporary disabling of a radio (D-DISABLE / D-ENABLE, Brew `ms-disable`). Not yet tested on air |
-| **Brew server update notice** *(v0.8.1)* | A planned update or restart of the server is one Telegram message and a menu tile instead of an outage alarm (Brew `server-notice`) |
-| **RX alignment in dBm** *(v0.8.1)* | Receive levels in dBm and as S value from a table measured per cell, also sent to the Brew server (`rssi-dbm`); see [RX alignment](#rx-alignment-levels-in-dbm-and-as-s-value) |
-| **TX signal: ETSI measurement and carrier trim** *(v0.8.1)* | Vector error and residual carrier per TS 100 392-2 clause 6.6.1.2, and a TX DC offset against the SDR's LO leakage; both off by default; not yet tested on air or on a spectrum analyser; see [TX signal](#tx-signal-etsi-measurement-and-carrier-trim) |
+| Name and mark | The dashboard, login, wizard, restart and shutdown prompts, the Snom prefix, the WAP status page and each Telegram alert say **TETRA Voxcaster**. The mark is a servo-skull. The login page is dark, and it does not link to the upstream repository. The service, the binary, the paths and the repository name stay as they are. A DAPNET transmitter name already saved in the config is left as it is. |
+| Documentation pushes | A push that only changes `Docs/` and `*.md` files does not show as an update. An update started after such a push brings the checkout up to date and skips the release build. |
+
+The sections below are the operator guide for the v0.8.1 base: install, Setup, visual config, multi-cell, roaming, Fleet Control, live configuration, and the rest.
 
 ---
 
@@ -93,17 +63,22 @@ For current RF registration and silent-radio reachability checks, see [Radio pre
 
 ## Installation
 
-On **Raspberry Pi OS / Debian arm64** (always installs from branch **`main`** / channel Estable unless you override `BOST_BRANCH`):
+On **Raspberry Pi OS / Debian arm64** the installer follows branch **`main`**. Override the branch with `BOST_BRANCH`. The script's default repository is bost-flowstation; set `BOST_REPO` so this tree is the one that is cloned. On a Pi where ports 80 and 443 are already taken, the installer can listen on HTTPS `:8443` only.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Aitorrio/bost-flowstation/main/contrib/install/install-bost.sh | sudo bash
+curl -fsSL https://raw.githubusercontent.com/vidakk/bost-flowstation/main/contrib/install/install-bost.sh | sudo env BOST_REPO=https://github.com/vidakk/bost-flowstation.git bash
 ```
 
-When it finishes you should see something like:
+When it finishes it prints:
 
-<p align="center">
-  <img src="Docs/screenshots/02-install-done.png" alt="Install finished — dashboard URL and default login" width="720"/>
-</p>
+```
+ TETRA Voxcaster installed
+ Dashboard:  https://<pi-ip>/  (HTTP :80 redirects to HTTPS)
+ Login:      admin / 1234
+ Config:     /etc/flowstation/config.toml
+ Setup:      open the Setup tab / first-run wizard
+ RF starts disabled (backend=None) until you finish Setup.
+```
 
 | | |
 |---|---|
@@ -183,23 +158,7 @@ The stack starts with `phy_io.backend = "None"` so the web UI works even before 
 
 ## Configure from the web UI
 
-Open **Config** in the sidebar. Prefer the visual forms over raw TOML — that is the point of this fork.
-
-### Dashboard languages
-
-Select **PT** for Portuguese (Portugal) or **FR** for French in the language picker
-(inside the preferences menu on smaller screens). The choice is saved in the browser
-and also used by the login page. On first access, Portuguese and French browser
-language preferences are recognized automatically.
-
-Portuguese and French translations by **Gustavo Encarnação — CS7ATL**. Protocol names,
-identifiers, commands and technical acronyms are preserved. Diagnostic messages and
-logs received directly from the station remain in their original form.
-
-The German dashboard (**DE**) covers every text of the English one; completed and proofread by
-**Sebastian, OE4SXM**.
-
-Translation checks: `node contrib/test-dashboard-locales.cjs`.
+Open **Config** in the sidebar. Prefer the visual forms over raw TOML.
 
 ### TMO profiles (Cell × Brew)
 
@@ -224,7 +183,7 @@ Since **v0.6.9** the saved file is applied **live** when every changed setting c
 Under **Hardware RF** (collapsed by default): the SDR **device** string is read-only (set in Setup); PPM, antennas and gain stages follow that driver. Enter numbers with comma or dot; empty gain/antenna fields omit the keys so the device defaults apply. Saving rejects gain stages that do not belong to the selected family (e.g. Lime `pad` on SXceiver).
 
 <p align="center">
-  <img src="Docs/screenshots/09-live-settings.png" alt="Config — live settings, RF frequencies and network identity" width="720"/>
+  <img src="Docs/screenshots/09-live-settings.png" alt="Config — live settings, downlink and uplink in MHz" width="720"/>
 </p>
 
 ### Access control (ISSI whitelist)
@@ -249,7 +208,7 @@ every one checked against independent test vectors:
   fine on amateur allocations.
 - **Encryption (class 2):** the static cipher key (SCK), its number and version, the algorithm
   (**TEA1**, flagged weak — it keeps only 32 of its 80 key bits; **TEA2**; **TEA3**; **TEA4**) and the
-  clear talkgroups for radios without encryption (this fork's mixed-cell policy). Radios seen
+  clear talkgroups for radios without encryption (the station's mixed-cell policy). Radios seen
   encrypting show a lock badge with the key they use. `[security] swmi_initiated_ciphering = true`
   additionally ciphers SCK-capable radios that register with cipher control off (Hytera PT580H
   never requests ciphering itself); a radio that then sends nothing encrypted is returned to clear.
@@ -278,7 +237,7 @@ network.
 
 ### Remote control (U-STATUS)
 
-In **Control remoto (U-STATUS)**, authorize radios and map status codes to actions (`ip`, `temp`, `info`, `restart`, `shutdown`, `kick_all`). Configured from the dashboard; not stored inside Cell/Brew profiles.
+In **Remote control (U-STATUS)**, authorize radios and map status codes to actions (`ip`, `temp`, `info`, `restart`, `shutdown`, `kick_all`). Configured from the dashboard; not stored inside Cell/Brew profiles.
 
 <p align="center">
   <img src="Docs/screenshots/11-remote-control.png" alt="Config — remote control via U-STATUS" width="720"/>
@@ -485,7 +444,7 @@ New card **TX signal** on the RF page. A switch turns on the **ETSI TX measureme
   <img src="Docs/screenshots/17-tx-quality-etsi.png" alt="RF page — Signal Quality with the ETSI measurement on: vector error RMS and peak, residual carrier" width="720"/>
 </p>
 
-Changes: [`CHANGELOG_en.md`](CHANGELOG_en.md) (English) · [`CHANGELOG.md`](CHANGELOG.md) (Spanish).
+Changes: [`CHANGELOG.md`](CHANGELOG.md).
 
 ## Fleet Control: managed from the Brew server *(new in v0.5.11)*
 
@@ -504,7 +463,7 @@ The existing control commands (kick, DGNA, SDS, emergency clear, ambience listen
 
 ## Stability and system robustness
 
-This fork hardens day-to-day operation so your BTS keeps working — and stays recoverable — in most of the situations that used to mean “reinstall from scratch”.
+Day-to-day operation is set up so the BTS keeps working, and stays recoverable, through most of the situations that used to mean a reinstall from scratch.
 
 Robustness around system config files has been improved so the instance can keep running even when things go badly wrong, then get you back to a healthy station from the web UI.
 
@@ -556,14 +515,13 @@ If you ever need to run [`contrib/install/install-bost.sh`](contrib/install/inst
 Restart, suspend, full power-off and OTA live in the **System** hero (top-right actions) — not in Config.
 
 <p align="center">
-  <img src="Docs/screenshots/05-system-control.png" alt="System — update banner and service control buttons" width="720"/>
+  <img src="Docs/screenshots/05-system-control.png" alt="System — Restart, Suspend, Power off and Update" width="720"/>
 </p>
 
-- **Reiniciar** — soft restart of `bluestation-bs`
-- **Suspender** — soft standby: radio stack stops, dashboard stays up; the button becomes **Iniciar** to bring the station back
-- **Apagar** — full host shutdown (`systemctl poweroff`); you will likely need to cycle power to boot again
-- **OTA source** — default **installed repository** (the repository and branch the station was installed from, forks included), **Stable** (upstream `main`) / **Beta** (upstream `beta`; some changes here were pulled from it, and it is not the upstream branch) or a **custom git URL** with branch; persisted as `[dashboard] ota_channel` (`installed`, `stable`, `beta`, `custom` with `ota_repo` / `ota_branch`)
-- **Actualizar** — OTA on the selected channel: `git fetch` + `reset --hard` to that branch (keeps `target/` for incremental builds), rebuild only if the running binary is behind, install, restart
+- **Restart** — soft restart of `bluestation-bs`
+- **Suspend** — soft standby: the radio stack stops, the dashboard stays up; the button becomes **Start** to bring the station back
+- **Power off** — full host shutdown (`systemctl poweroff`); you will likely need to cycle power to boot again
+- **Update** — opens the OTA dialog. The channel is the **installed repository** (the repository and branch the station was installed from), **Stable** (bost-flowstation `main`), **Beta** (bost-flowstation `beta`; some changes here were pulled from it), or a **custom git URL** and branch. Stored as `[dashboard] ota_channel` (`installed`, `stable`, `beta`, `custom` with `ota_repo` / `ota_branch`). The update is `git fetch` + `reset --hard` to that branch (keeps `target/` for incremental builds), a rebuild only if the running binary is behind, then install and restart
 
 When a newer commit is on GitHub for the **active channel**, a banner appears above the System hero and a matching badge shows in the sidebar (click → System).
 
@@ -574,14 +532,10 @@ When a newer commit is on GitHub for the **active channel**, a banner appears ab
 
 Treat `.bptbs` as sensitive (Wi-Fi PSKs + dashboard credentials inside config).
 
-The OTA dialog is a three-step flow (channel → what's new → progress). Expand **Ver todo** only if you need the full build log:
+The OTA dialog has three steps: channel, what's new, then progress. **Check for updates** reads the selected source. The update itself starts from the review step.
 
 <p align="center">
-  <img src="Docs/screenshots/06-ota-updating.png" alt="OTA update in progress with progress bar" width="520"/>
-</p>
-
-<p align="center">
-  <img src="Docs/screenshots/07-ota-complete.png" alt="OTA update completed — restarting" width="520"/>
+  <img src="Docs/screenshots/06-ota-channel.png" alt="OTA dialog — channel, repository and branch" width="520"/>
 </p>
 
 Compiles on a Pi can take several minutes — leave the window open until it finishes.
@@ -611,7 +565,7 @@ Default after install remains `admin` / `1234` — change it here on first oppor
 Only if you are not using the installer:
 
 ```bash
-git clone https://github.com/Aitorrio/bost-flowstation.git -b main
+git clone https://github.com/vidakk/bost-flowstation.git -b main
 cd bost-flowstation
 cp example_config/config.toml ./config.toml
 # Prefer phy_io.backend = "None" until RF is configured via Setup / Config
@@ -625,14 +579,15 @@ cargo build --release -p bluestation-bs
 
 | Branch | Purpose |
 |---|---|
-| **`main`** | Upstream. The installer and the stable OTA channel follow `main`. |
-| `beta` | Not the upstream branch. Some changes in this tree were pulled from `beta`. |
+| **`main`** | This tree. The installer follows `main` of the repository in `BOST_REPO`. |
+| `beta` | bost-flowstation's preview branch. Some changes in this tree were pulled from it. |
 
 ---
 
 ## Upstream & community
 
-- **This fork:** [github.com/Aitorrio/bost-flowstation](https://github.com/Aitorrio/bost-flowstation) (branch `main`)
+- **This tree:** [github.com/vidakk/bost-flowstation](https://github.com/vidakk/bost-flowstation) (branch `main`)
+- **bost-flowstation:** [github.com/Aitorrio/bost-flowstation](https://github.com/Aitorrio/bost-flowstation) — Aitor, EA4HBL, and the contributors named below
 - **Community:** [Telegram](https://t.me/+CKsriSWVp_oxNTg0)
 
 DAPNET, Snom, GeoAlarm and the rest of the Asterisk setup are in the upstream docs. Phone and PABX routing is in [Phone and PABX calls through Asterisk](#phone-and-pabx-calls-through-asterisk). The Pi and dashboard path is documented here.
@@ -644,10 +599,11 @@ DAPNET, Snom, GeoAlarm and the rest of the Asterisk setup are in the upstream do
 - **Razvan Zeces / YO6RZV** and the FlowStation community for the base station stack
 - **Mihajlo YU4MSH**, **Torben DJ2TH**, **Joaquin EA5GVK** and others credited upstream
 - **MidnightBlueLabs** — [tetra-bluestation](https://github.com/MidnightBlueLabs/tetra-bluestation)
-- **Aitor, EA4HBL** — this fork (install, Setup, visual config, OTA UX, Spanish UI).
+- **Aitor, EA4HBL** — [bost-flowstation](https://github.com/Aitorrio/bost-flowstation), which this station is built on: the installer, Setup, visual config, and the OTA flow.
+- **Gustavo Encarnação — CS7ATL** — Portuguese and French dashboard translations.
 - **Yiannis Samouhos, ysamouhos** — Multi-cell support with multiple SDR and AIE; the multi-cell engine for several cells on one SDR (`SdrHub`, one SDR opened for a group of cells) and per-cell security settings.
 - **David Harcus, MM7FDM** — TETRA authentication (TAA1), TEA2/TEA3, SCK OTAR, the Security dashboard page, USRP B210 support, the WAP packet-data (SNDCP) gateway with its live status page, end-to-end encryption (E2EE) of SDS, and individual call handover between the cells of a multi-cell station (PR #30).
-- **Sebastian, OE4SXM** ([sebastianmadl](https://github.com/sebastianmadl)) — roaming between stations over Brew (group and individual calls across stations, announced and unannounced cell reselection), multi-cell roaming (individual calls with the network follow the radio between cells, built on David's PR #30; cells sharing a location area; multi-cell stations roaming with other stations), the Infrastructure dashboard page (formerly Roaming / Cells) with the Brew server's cell list, configurable minimum access level and migration flag, group access and RX only from the Brew server, Multi Network, Fleet Control (station side), several cells on one SDR: the implementation in the dashboard (Cells page) and the rework of the configuration (SDR modes one cell / multi-carrier / multi-cell, computed centre frequencies, sample rate field, networks without a cell), live configuration beyond the first reload (ETSI review, live SDR gains and ppm, cell rebuild on an identity change, cells added and removed live, announced security changes, Brew waiting for calls, Fleet Control applied live), the SDR On/Off switch, the Fleet Control RF kill switch, text SDS to a talkgroup between stations (`group-sds`), groups where only listed radios talk (`talk_issis`), emergency calls end to end and the emergency ended at the radio (`emergency-end`), pre-coded status messages between stations and cells with acknowledgement (`status-msg`), text SDS kept while the Brew server is away (`sds-time`), the SC3 key change and SC1 authentication fixes, the presence check off by default with its warning after login and the follow-up checks of a signed-off radio, the System page CPU, clock and power supply on a Raspberry Pi, Telegram "System IP info" and limited retransmission warnings, the Brew server update notice (`server-notice`), guests and own radios in one group on a station with its own MCC/MNC, "Apply & Restart" keeping the live config, RX alignment (levels in dBm and S value from a measured table, `rssi-dbm`), the ETSI TX measurement and TX DC offset trim with the SDR++ trim guide, the complete German dashboard translation and umlauts in the SDS log, config saves that are checked against the current file and keep comments and hand-written settings (Config page, Infrastructure, Setup, profiles, Fleet Control), the call end on the Brew server when the call timeout cuts an over, English changelog.
+- **Sebastian, OE4SXM** ([sebastianmadl](https://github.com/sebastianmadl)) — roaming between stations over Brew (group and individual calls across stations, announced and unannounced cell reselection), multi-cell roaming (individual calls with the network follow the radio between cells, built on David's PR #30; cells sharing a location area; multi-cell stations roaming with other stations), the Infrastructure dashboard page (formerly Roaming / Cells) with the Brew server's cell list, configurable minimum access level and migration flag, group access and RX only from the Brew server, Multi Network, Fleet Control (station side), several cells on one SDR: the implementation in the dashboard (Cells page) and the rework of the configuration (SDR modes one cell / multi-carrier / multi-cell, computed centre frequencies, sample rate field, networks without a cell), live configuration beyond the first reload (ETSI review, live SDR gains and ppm, cell rebuild on an identity change, cells added and removed live, announced security changes, Brew waiting for calls, Fleet Control applied live), the SDR On/Off switch, the Fleet Control RF kill switch, text SDS to a talkgroup between stations (`group-sds`), groups where only listed radios talk (`talk_issis`), emergency calls end to end and the emergency ended at the radio (`emergency-end`), pre-coded status messages between stations and cells with acknowledgement (`status-msg`), text SDS kept while the Brew server is away (`sds-time`), the SC3 key change and SC1 authentication fixes, the presence check off by default with its warning after login and the follow-up checks of a signed-off radio, the System page CPU, clock and power supply on a Raspberry Pi, Telegram "System IP info" and limited retransmission warnings, the Brew server update notice (`server-notice`), guests and own radios in one group on a station with its own MCC/MNC, "Apply & Restart" keeping the live config, RX alignment (levels in dBm and S value from a measured table, `rssi-dbm`), the ETSI TX measurement and TX DC offset trim with the SDR++ trim guide, the complete German dashboard translation and umlauts in the SDS log, config saves that are checked against the current file and keep comments and hand-written settings (Config page, Infrastructure, Setup, profiles, Fleet Control), the call end on the Brew server when the call timeout cuts an over, the changelog.
 - **Chris, DN9CHO** ([dn9cho](https://github.com/dn9cho)) — APRS weather station reports from aprs.fi on the radio (`APRSWX` SDS command, on request or as a periodic send, configurable live in the WX card of the dashboard), plus fixes for group calls cut off after six minutes and for radios scanning more than 12 groups.
 - **AI assistance** — Claude (Anthropic) and Grok (xAI) helped with implementation, the TETRA Voxcaster name and mark, and documentation. That does not replace the people named above.
 
@@ -655,6 +611,6 @@ DAPNET, Snom, GeoAlarm and the rest of the Asterisk setup are in the upstream do
 
 ## License
 
-Copyright in the Cargo workspace authors and in the Debian package metadata stays **Razvan Zeces / FlowStation.Dev**. TETRA Voxcaster is the display name of this fork.
+Copyright in this fork is **YU5XE**. The Cargo workspace authors and the Debian package copyright also name **Razvan Zeces / FlowStation.Dev**, whose work this tree includes. TETRA Voxcaster is the display name of this tree.
 
 The workspace `license` field in `Cargo.toml` is MIT. The [`LICENSE`](LICENSE) file in this repository is the Apache License 2.0 text, and `crates/tetra-security` is Apache-2.0 because its known-answer vectors and the independent TEA/TAA1 notes follow Midnight Blue's [TETRA_crypto](https://github.com/MidnightBlueLabs/TETRA_crypto) (Apache-2.0).

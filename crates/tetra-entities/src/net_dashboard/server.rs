@@ -6217,8 +6217,6 @@ pub(crate) fn update_check_json(config_path: &str, refresh: bool, with_notes: bo
     let source = crate::net_dashboard::ota_channel::resolve_ota_source(config_path);
     // Cache/coalescing key: the same source and branch give the same answer.
     let channel = format!("{}|{}|{}", source.channel, source.git_url, source.branch);
-    // Update notes: the Spanish changelog only for a Spanish station, English otherwise.
-    let notes_lang = crate::net_dashboard::setup::station_language(config_path).unwrap_or_else(|| "en".into());
     const CACHE_OK_SECS: u64 = 90;
     // Cache key includes notes so a light boot result does not starve the modal of changelog.
     type CacheEntry = (std::time::Instant, String, bool, String); // at, channel, with_notes, json
@@ -6279,7 +6277,6 @@ pub(crate) fn update_check_json(config_path: &str, refresh: bool, with_notes: bo
                 tetra_core::STACK_VERSION,
                 &source,
                 with_notes,
-                &notes_lang,
             );
             let json = result.to_json();
             if !result.check_failed {
@@ -6333,7 +6330,6 @@ pub(crate) fn update_check_json(config_path: &str, refresh: bool, with_notes: bo
                     tetra_core::STACK_VERSION,
                     &source,
                     with_notes,
-                    &notes_lang,
                 )
                 .to_json()
             })

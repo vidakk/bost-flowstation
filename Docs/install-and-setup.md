@@ -69,7 +69,7 @@ sudo systemctl reload NetworkManager
 
 ## First login
 
-The Setup wizard starts with the station language. It is stored as `[dashboard] language` and is the default for the dashboard and the login page; a browser that picked its own language in the menu keeps it, and without a station language the browser language is used (English when the dashboard has no strings for it). The update notes in System → OTA come from `CHANGELOG_en.md` for every station language except Spanish (`CHANGELOG.md`).
+The Setup wizard starts with the station language. It is stored as `[dashboard] language` and is the default for the dashboard and the login page; a browser that picked its own language in the menu keeps it, and without a station language the browser language is used. The update notes in System → OTA come from [`CHANGELOG.md`](../CHANGELOG.md).
 
 1. Open the URL printed by the installer:
    - **Standard:** `https://<pi-ip>/` (or `http://<pi-ip>/` — redirects to HTTPS)
@@ -126,7 +126,7 @@ On station import the destination **OTA channel** is preserved; invalid `source_
 
 ## Upgrading from v0.2.x to v0.3.0
 
-1. Prefer **System → Update** on the dashboard (channel **Estable**), or re-run `install-bost.sh` on the Pi.
+1. Prefer **System → Update** on the dashboard (channel **Stable**), or re-run `install-bost.sh` on the Pi.
 2. After restart, open **`https://<pi-ip>/`** (or `:8443` if you use the high-port preset). Boot only migrates purely legacy `[dashboard] port = 8080` **without** `https_port` → `80` + `https_port = 443`; configs that already set `https_port` are left alone.
 3. LST voice needs the tetra-codec linked build; if missing, OTA offers a codec rebuild.
 4. Existing Cell/Brew profiles and whitelist entries are kept (config.toml is not wiped by the installer).

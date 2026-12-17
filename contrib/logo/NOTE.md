@@ -1,4 +1,4 @@
-TETRA Voxcaster mark (this fork). It is not the BlueStation or FlowStation logo.
+TETRA Voxcaster mark for this tree. It is not the BlueStation or FlowStation logo.
 
 Lockup: a servo-skull on the left (cracked bone, a metal half-face, one orange optic,
 cables below, a short antenna) and the word TETRA over VOXCASTER, on `#01071d`.

@@ -12,9 +12,9 @@ dashboard, network entities), `bins/bluestation-bs` (the service binary). How th
   as the upstream branch. The old `bost` branch no longer exists on the remote.
 - Current release: **v0.8.1** (`BOST_VERSION` in `crates/tetra-core/src/lib.rs`, heading in
   `CHANGELOG.md`). A release bumps both; `## vX.Y.Z — title` headings.
-- Two changelogs with the same entries: `CHANGELOG.md` in Spanish (the dashboard OTA reads it from GitHub, keep its format) and `CHANGELOG_en.md` in English. Every change goes into both in the same commit.
+- One changelog: `CHANGELOG.md`. The dashboard OTA reads it from GitHub for every station; keep its format. Do not add a second file for another language. When the version scheme changes, archive this file instead of keeping a language twin.
 - Current map of the process: [`Docs/architecture.md`](Docs/architecture.md). Operator-facing
-  status is [`CHANGELOG_en.md`](CHANGELOG_en.md) and the README.
+  status is [`CHANGELOG.md`](CHANGELOG.md) and the README.
   [`Docs/multi-cell-status.md`](Docs/multi-cell-status.md) is the snapshot from 2026-11-06
   (v0.5.6). Design and per-phase "as built" notes: [`Docs/multi-cell-plan.md`](Docs/multi-cell-plan.md).
 
@@ -40,7 +40,7 @@ cargo check -p bluestation-bs --features asterisk   # Asterisk code only compile
 
 - Commit messages: imperative summary line, short body. AI attribution is allowed in docs, PR
   text and commit trailers (`Co-Authored-By`), naming the assistant. It does not replace the human
-  authors in the README credits, or the package copyright (Razvan Zeces / FlowStation.Dev).
+  authors in the README credits, or the package copyright (YU5XE for this fork, and Razvan Zeces / FlowStation.Dev for the upstream work).
 - Commits so far used the one-off identity `ysam <ysamouhos@gmail.com>`
   (`git -c user.name=… -c user.email=… commit`) because the first workstation had no git identity.
 - Prefer small, reviewed commits; ask before pushing.

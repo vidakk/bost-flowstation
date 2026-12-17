@@ -2,7 +2,7 @@
 
 > **Snapshot, not the current tree.** Last updated 2026-11-06, release v0.5.6.
 > Later work (Cells page, several cells on one SDR, live configuration, v0.6 through v0.8.1)
-> is in [`CHANGELOG_en.md`](../CHANGELOG_en.md) and the [README](../README.md). How the
+> is in [`CHANGELOG.md`](../CHANGELOG.md) and the [README](../README.md). How the
 > process is wired now: [`architecture.md`](architecture.md). This file is kept as the
 > record of what had landed by that date. Nothing below was rewritten.
 

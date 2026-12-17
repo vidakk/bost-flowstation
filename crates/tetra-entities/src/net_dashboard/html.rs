@@ -4387,10 +4387,8 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
       </div>
       <div id="secAuthBadge" class="brew-ver-badge" style="display:none"></div>
     </div>
-    <!-- Copyright + client info -->
+    <!-- Client info -->
     <div class="sidebar-copyright">
-      <div class="cr-line" data-i18n="cr_original">© 2026 Razvan Zeces — YO6RZV</div>
-      <div class="cr-line" data-i18n="cr_enhanced">Enhanced version by Aitor, EA4HBL</div>
       <div class="cr-line" id="cr-ua">—</div>
     </div>
     <!-- Collapse toggle -->
@@ -8980,8 +8978,6 @@ const LANGS={
     sys_backup_import_confirm:'Replace this station with the .bptbs backup? Live config and profiles will be overwritten. OTA channel on this Pi is kept. The station will restart.',
     sys_backup_import_ok:'Imported — restarting…',sys_backup_import_err:'Could not import backup',
     sys_bts:'BTS Connection',
-    cr_original:'© 2026 Razvan Zeces — YO6RZV',
-    cr_enhanced:'Enhanced version by Aitor, EA4HBL',
     geo_lat:'TETRA Voxcaster latitude',geo_lon:'TETRA Voxcaster longitude',
     telegram:'Telegram',tg_title:'Telegram Alerts',
     tg_help:'Get instant Telegram messages when something happens on the station — a radio attaches or drops, the backhaul goes up or down, a position beacon arrives, or the stack logs a warning/error.',
@@ -9086,7 +9082,6 @@ const LANGS={
     srvn_run:'Actualizarea serverului Brew este în curs',srvn_rst:'Serverul Brew repornește',srvn_done:'Actualizarea serverului Brew s-a încheiat',srvn_rdone:'Repornirea serverului Brew s-a încheiat',srvn_fail:'Actualizarea serverului Brew a eșuat',srvn_roll:'Actualizarea serverului Brew a fost anulată',
     update:'Update',update_available:'Actualizare disponibilă',update_title:'Update OTA',
     update_confirm:'Descarcă ultima versiune din ramura bost și recompilează?\nServiciul va reporni automat.',
-    cr_enhanced:'Versiune îmbunătățită de Aitor, EA4HBL',
     geo_lat:'Latitudine TETRA Voxcaster',geo_lon:'Longitudine TETRA Voxcaster',
     setup:'Setup',setup_sec:'Primul pornire / SDR',setup_title:'Setup',setup_open_wizard:'Deschide asistentul',setup_sdr_title:'Dispozitive SDR',
     setup_scan:'Scanare',setup_install_sx:'Instalează SXceiver',setup_install_lime:'Instalează Lime',setup_install_mucell:'Instalează µCell',setup_install_pluto:'Instalează Pluto',
@@ -9296,7 +9291,6 @@ const LANGS={
     srvn_run:'Brew-Server-Update läuft',srvn_rst:'Brew-Server wird neu gestartet',srvn_done:'Brew-Server-Update abgeschlossen',srvn_rdone:'Brew-Server-Neustart abgeschlossen',srvn_fail:'Brew-Server-Update fehlgeschlagen',srvn_roll:'Brew-Server-Update zurückgerollt',
     update:'Update',update_available:'Update verfügbar',update_title:'OTA-Update',
     update_confirm:'Neueste Version vom Kanal {channel} (Branch {branch}) holen und neu bauen?\nDer Dienst startet automatisch neu, wenn ein neuer Build nötig ist.',
-    cr_enhanced:'Verbesserte Version von Aitor, EA4HBL',
     geo_lat:'TETRA Voxcaster Breitengrad',geo_lon:'TETRA Voxcaster Längengrad',
     setup:'Setup',setup_sec:'Ersteinrichtung / SDR',setup_title:'Setup',setup_open_wizard:'Assistent öffnen',setup_sdr_title:'SDR-Geräte',
     setup_scan:'Scannen',setup_install_sx:'SXceiver installieren',setup_install_lime:'Lime installieren',setup_install_mucell:'µCell installieren',setup_install_uhd:'USRP (UHD) installieren',setup_no_sdr:'Keine SDR-Geräte von SoapySDRUtil --find gemeldet.',setup_install_pluto:'Pluto installieren',
@@ -10471,7 +10465,6 @@ const LANGS={
     sys_backup_import_confirm:'Diese Station durch das .bptbs-Backup ersetzen? Aktive Config und Profile werden überschrieben. Der OTA-Kanal auf diesem Pi bleibt. Die Station startet neu.',
     sys_backup_import_ok:'Importiert — Neustart…',
     sys_backup_import_err:'Backup konnte nicht importiert werden',
-    cr_original:'© 2026 Razvan Zeces — YO6RZV',
     tg_title:'Telegram-Benachrichtigungen',
     tg_help:'Du bekommst sofort eine Telegram-Nachricht, wenn an der Station etwas passiert — ein Funkgerät meldet sich an oder fällt weg, die Netzanbindung geht auf oder ab, eine Positionsmeldung kommt an oder der Stack protokolliert eine Warnung oder einen Fehler.',
     tg_enabled:'Telegram-Benachrichtigungen einschalten',
@@ -10599,7 +10592,6 @@ const LANGS={
     wiz_use_defaults:'Usar valores actuales por defecto',wiz_open_config:'Abrir Config',
     wiz_rf_title:'Activar RF',wiz_rf_help:'Pone phy_io.backend = SoapySdr, guarda el device y reinicia el servicio.',
     wiz_auto_title:'Arranque automático',wiz_auto_help:'Asegura que la unidad systemd esté enabled para volver tras un reinicio.',
-    cr_enhanced:'Versión mejorada por Aitor, EA4HBL',
     geo_lat:'Latitud TETRA Voxcaster',geo_lon:'Longitud TETRA Voxcaster',
     telegram:'Telegram',tg_title:'Alertas Telegram',
     tg_help:'Recibe mensajes de Telegram al instante cuando pasa algo en la estación: un radio se conecta o se cae, el backhaul sube/baja, llega una baliza de posición, o el stack registra un aviso/error.',
@@ -11001,7 +10993,6 @@ const LANGS={
     srvn_run:'A Brew szerver frissítése folyamatban',srvn_rst:'A Brew szerver újraindul',srvn_done:'A Brew szerver frissítése befejeződött',srvn_rdone:'A Brew szerver újraindítása befejeződött',srvn_fail:'A Brew szerver frissítése nem sikerült',srvn_roll:'A Brew szerver frissítése visszavonva',
     update:'Frissítés',update_available:'Elérhető frissítés',update_title:'OTA frissítés',
     update_confirm:'Letölti a legújabb verziót a bost ágból és újraépíti?\nA szolgáltatás automatikusan újraindul.',
-    cr_enhanced:'Fejlesztett verzió: Aitor, EA4HBL',
     geo_lat:'TETRA Voxcaster szélesség',geo_lon:'TETRA Voxcaster hosszúság',
     setup:'Setup',setup_sec:'Első indítás / SDR',setup_title:'Setup',setup_open_wizard:'Varázsló megnyitása',setup_sdr_title:'SDR eszközök',
     setup_scan:'Keresés',setup_install_sx:'SXceiver telepítése',setup_install_lime:'Lime telepítése',
@@ -11094,7 +11085,6 @@ const LANGS={
     srvn_run:'Brew 服务器正在更新',srvn_rst:'Brew 服务器正在重启',srvn_done:'Brew 服务器更新完成',srvn_rdone:'Brew 服务器重启完成',srvn_fail:'Brew 服务器更新失败',srvn_roll:'Brew 服务器更新已回滚',
     update:'更新',update_available:'有可用更新',update_title:'OTA 在线更新',
     update_confirm:'是否从 bost 分支拉取最新代码并重新构建？\n服务将自动重启。',
-    cr_enhanced:'改进版本：Aitor, EA4HBL',
     geo_lat:'TETRA Voxcaster 纬度',geo_lon:'TETRA Voxcaster 经度',
     setup:'Setup',setup_sec:'首次启动 / SDR',setup_title:'Setup',setup_open_wizard:'打开向导',setup_sdr_title:'SDR 设备',
     setup_scan:'扫描',setup_install_sx:'安装 SXceiver',setup_install_lime:'安装 Lime',
@@ -12067,8 +12057,6 @@ const LANGS={
     "sys_backup_import_ok": "Importado — a reiniciar…",
     "sys_backup_import_err": "Não foi possível importar a cópia de segurança",
     "sys_bts": "Ligação à BTS",
-    "cr_original": "© 2026 Razvan Zeces — YO6RZV",
-    "cr_enhanced": "Versão melhorada por Aitor, EA4HBL",
     "geo_lat": "Latitude do TETRA Voxcaster",
     "geo_lon": "Longitude do TETRA Voxcaster",
     "telegram": "Telegram",
@@ -13359,8 +13347,6 @@ const LANGS={
     "sys_backup_import_ok": "Importé — redémarrage…",
     "sys_backup_import_err": "Impossible d’importer la sauvegarde",
     "sys_bts": "Connexion BTS",
-    "cr_original": "© 2026 Razvan Zeces — YO6RZV",
-    "cr_enhanced": "Version améliorée par Aitor, EA4HBL",
     "geo_lat": "Latitude de TETRA Voxcaster",
     "geo_lon": "Longitude de TETRA Voxcaster",
     "telegram": "Telegram",

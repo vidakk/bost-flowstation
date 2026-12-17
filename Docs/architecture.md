@@ -283,8 +283,7 @@ Use these as the current operator text: the README, [install](install-and-setup.
 [carrier accuracy](carrier-accuracy.md), [RSSI reference](rssi-reference.md),
 [native telemetry](native-telemetry.md), [WAP setup](wap-setup.md),
 [E2EE setup](e2ee-setup.md), [timers](config-timers.md),
-[private HTTP](private-http-access.md). Release notes are `CHANGELOG.md` (Spanish, what the
-dashboard OTA shows) and `CHANGELOG_en.md`.
+[private HTTP](private-http-access.md). Release notes are [`CHANGELOG.md`](../CHANGELOG.md).
 
 These are design notes or a dated snapshot. Read them for the reasoning, not for what the
 tree does today:

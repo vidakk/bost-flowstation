@@ -40,7 +40,7 @@ workspace = true
 [package.metadata.deb]
 name = "flowstation"
 maintainer = "Razvan Zeces <razvan@zeces.ro>"
-copyright = "2026, Razvan Zeces / FlowStation.Dev"
+copyright = "2026, YU5XE; 2026, Razvan Zeces / FlowStation.Dev"
 section = "comm"
 priority = "optional"
 depends = "libc6, libsoapysdr0.8"
