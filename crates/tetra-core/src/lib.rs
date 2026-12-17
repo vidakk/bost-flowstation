@@ -20,7 +20,7 @@ pub const PRODUCT_NAME_NEXT_LONG: &str = "Personal Tetra Base Station";
 
 /// Upstream release this build is synced to. The git hash in [`STACK_VERSION`]
 /// marks this fork's commit on top of that release.
-pub const BOST_VERSION: &str = "0.8.0";
+pub const BOST_VERSION: &str = "0.8.1";
 
 /// SC3 code revision shown on the dashboard Security page; not part of the product version.
 pub const SC3_REVISION: &str = "sc3-r4";
@@ -105,6 +105,7 @@ pub mod freqs;
 pub mod pdu_parse_error;
 pub mod phy_types;
 pub mod ranges;
+pub mod rx_level;
 pub mod sap_fields;
 pub mod tdma_time;
 pub mod tetra_common;

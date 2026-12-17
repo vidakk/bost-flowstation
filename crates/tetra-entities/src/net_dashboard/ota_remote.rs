@@ -427,7 +427,7 @@ mod tests {
         std::fs::write(
             &script,
             "echo \"==> Updating $BOST_SRC → origin/$BOST_BRANCH\"\necho \"repo=$BOST_REPO\"\n\
-             echo \"nice=$(awk '{print $19}' /proc/$$/stat) $(chrt -p $$ 2>/dev/null | head -1)\"\n\
+             echo \"nice=$(awk '{print $19}' /proc/$$/stat 2>/dev/null || ps -o nice= -p $$ | tr -d ' ') $(chrt -p $$ 2>/dev/null | head -1)\"\n\
              read -t 1 x && echo \"stdin=$x\"\n\
              echo '==> Building bluestation-bs (release)'\nsleep 0.3\necho '   Compiling a v1' >&2\necho '   Compiling b v1' >&2\necho '==> Installed /usr/local/bin/bluestation-bs'\n",
         )
