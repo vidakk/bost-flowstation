@@ -6392,18 +6392,18 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
         </div>
         <div class="card-body">
           <div style="color:var(--muted);font-size:13px;margin-bottom:14px" data-i18n="wx_help">
-            Built-in weather service. Radios send an SDS to the service ISSI: "METAR &lt;ICAO&gt;" or "APRSWX &lt;CALL&gt;".
+            Built-in weather service. Radios send an SDS to the service ISSI: "METAR &lt;ICAO&gt;", "TAF &lt;ICAO&gt;" or "APRSWX &lt;CALL&gt;".
           </div>
 
           <div class="card wx-subcard" style="margin-bottom:12px">
             <div class="card-head">
               <div class="card-title" data-i18n="wx_sec_general">General</div>
-              <div class="card-actions"><span class="wx-src"><span data-i18n="wx_sec_general_note">applies to METAR and APRS</span></span></div>
+              <div class="card-actions"><span class="wx-src"><span data-i18n="wx_sec_general_note">applies to METAR, TAF and APRS</span></span></div>
             </div>
             <div class="card-body">
           <div class="group-list">
             <label class="field" style="cursor:pointer">
-              <span class="field-label" data-i18n="wx_enabled">Enable on-demand weather responder (METAR, APRS)</span>
+              <span class="field-label" data-i18n="wx_enabled">Enable on-demand weather responder (METAR, TAF, APRS)</span>
               <span class="field-control"><span class="sw"><input type="checkbox" id="wx-enabled"><i></i></span></span>
             </label>
             <div class="field">
@@ -6417,7 +6417,7 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
           <div class="card wx-subcard" style="margin-bottom:12px">
             <div class="card-head">
               <div class="card-title" data-i18n="wx_sec_metar">METAR</div>
-              <div class="card-actions"><span class="wx-src"><span data-i18n="wx_sec_metar_note">airport weather from aviationweather.gov</span></span></div>
+              <div class="card-actions"><span class="wx-src"><span data-i18n="wx_sec_metar_note">airport weather and short TAF from aviationweather.gov</span></span></div>
             </div>
             <div class="card-body">
           <div class="group-list">
@@ -8689,11 +8689,11 @@ const LANGS={
     remote_issis_empty:'None yet',remote_cmds_empty:'No commands yet',
     remote_cmds_title:'Commands (code → action)',remote_cmd_add:'Add command',remote_status_code:'Status code',remote_action:'Action',remote_cmd_del:'Remove',
     remote_empty_issi:'Add at least one authorized ISSI when enabled.',remote_invalid_code:'Enter a status code (0–65535).',
-    wx_title:'WX Service (METAR / APRS)',wx_help:'Built-in weather service. Radios send an SDS to the service ISSI: "METAR <ICAO>" for a decoded airport report or "APRSWX <CALL>" for the latest report of an APRS weather station. Example: "METAR EDDK". Both sources can also send their data periodically to an ISSI or talkgroup.',
-    wx_enabled:'Enable on-demand weather responder (METAR, APRS)',wx_service_issi:'Service ISSI',wx_periodic_enabled:'Enable periodic auto-broadcast',
+    wx_title:'WX Service (METAR / APRS)',wx_help:'Built-in weather service. Radios send an SDS to the service ISSI: "METAR <ICAO>" for a decoded airport report, "TAF <ICAO>" for a short forecast, or "APRSWX <CALL>" for the latest report of an APRS weather station. Example: "METAR EDDK". METAR and APRS can also send their data periodically to an ISSI or talkgroup.',
+    wx_enabled:'Enable on-demand weather responder (METAR, TAF, APRS)',wx_service_issi:'Service ISSI',wx_periodic_enabled:'Enable periodic auto-broadcast',
     wx_periodic_icao:'Station ICAO',wx_periodic_dest:'Destination',wx_periodic_isgroup:'Destination is group',wx_periodic_isgroup_hint:'(GSSI instead of individual ISSI)',
     wx_periodic_interval:'Interval (seconds)',wx_interval_hint:'Minimum 300 s (5 min) to avoid hammering the weather API.',wx_periodic_incomplete:'Set both station ICAO and destination for periodic mode.',
-    aprswx_apikey:'aprs.fi API key',aprswx_apikey_ph_set:'saved – empty keeps it',aprswx_apikey_ph_unset:'e.g. 123456.abcdefgh',aprswx_apikey_clear:'Remove',aprswx_apikey_hint:'Free with an aprs.fi account: My account → API keys. Without a key the APRS service is off.',aprswx_default_call:'Default station',aprswx_default_call_hint:'Used for a bare "APRSWX" and for the periodic send.',aprswx_max_age:'Mark reports older than (seconds)',aprswx_max_age_hint:'Older reports get an "OLD" mark. 0 = never.',aprswx_periodic_call:'Station for periodic send',aprswx_periodic_call_hint:'Empty = default station.',aprswx_periodic_incomplete:'Periodic APRS send needs an API key, a station and a destination.',aprswx_key_removed:'The API key will be removed on save.',aprswx_nokey:'No API key saved – "APRSWX" requests are not answered.',wx_sec_general:'General',wx_sec_general_note:'applies to METAR and APRS',wx_sec_metar:'METAR',wx_sec_metar_note:'airport weather from aviationweather.gov',wx_sec_aprs:'APRS',wx_sec_aprs_note:'APRS/CWOP stations from',wx_saved:'✓ Saved – active now.',wx_save_partial:'General and METAR saved, APRS not: ',aprswx_apikey_ph_set_short:'saved',
+    aprswx_apikey:'aprs.fi API key',aprswx_apikey_ph_set:'saved – empty keeps it',aprswx_apikey_ph_unset:'e.g. 123456.abcdefgh',aprswx_apikey_clear:'Remove',aprswx_apikey_hint:'Free with an aprs.fi account: My account → API keys. Without a key the APRS service is off.',aprswx_default_call:'Default station',aprswx_default_call_hint:'Used for a bare "APRSWX" and for the periodic send.',aprswx_max_age:'Mark reports older than (seconds)',aprswx_max_age_hint:'Older reports get an "OLD" mark. 0 = never.',aprswx_periodic_call:'Station for periodic send',aprswx_periodic_call_hint:'Empty = default station.',aprswx_periodic_incomplete:'Periodic APRS send needs an API key, a station and a destination.',aprswx_key_removed:'The API key will be removed on save.',aprswx_nokey:'No API key saved – "APRSWX" requests are not answered.',wx_sec_general:'General',wx_sec_general_note:'applies to METAR, TAF and APRS',wx_sec_metar:'METAR',wx_sec_metar_note:'airport weather and short TAF from aviationweather.gov',wx_sec_aprs:'APRS',wx_sec_aprs_note:'APRS/CWOP stations from',wx_saved:'✓ Saved – active now.',wx_save_partial:'General and METAR saved, APRS not: ',aprswx_apikey_ph_set_short:'saved',
     sds_title:'⬡ Send SDS Message',sds_dest:'Destination ISSI',
     sds_as_issi:'Sent as ISSI {issi}',
     sds_callout_enable:'TPG2200 Call-Out / Send alarm',
@@ -10719,11 +10719,11 @@ const LANGS={
     remote_issis_empty:'Ninguno aún',remote_cmds_empty:'Sin comandos aún',
     remote_cmds_title:'Comandos (código → acción)',remote_cmd_add:'Añadir comando',remote_status_code:'Código de estado',remote_action:'Acción',remote_cmd_del:'Quitar',
     remote_empty_issi:'Añade al menos un ISSI autorizado si está activado.',remote_invalid_code:'Introduce un código de estado (0–65535).',
-    wx_title:'Servicio WX (METAR / APRS)',wx_help:'Servicio meteorológico integrado. Las radios envían un SDS al ISSI del servicio: "METAR <ICAO>" para un informe de aeropuerto decodificado o "APRSWX <INDICATIVO>" para el último informe de una estación meteorológica APRS. Ejemplo: "METAR EDDK". Ambas fuentes pueden enviar también sus datos periódicamente a un ISSI o grupo.',
-    wx_enabled:'Responder consultas meteorológicas (METAR, APRS)',wx_service_issi:'ISSI del servicio',wx_periodic_enabled:'Activar envío periódico',
+    wx_title:'Servicio WX (METAR / APRS)',wx_help:'Servicio meteorológico integrado. Las radios envían un SDS al ISSI del servicio: "METAR <ICAO>" para un informe de aeropuerto decodificado, "TAF <ICAO>" para un pronóstico breve, o "APRSWX <INDICATIVO>" para el último informe de una estación meteorológica APRS. Ejemplo: "METAR EDDK". METAR y APRS pueden enviar también sus datos periódicamente a un ISSI o grupo.',
+    wx_enabled:'Responder consultas meteorológicas (METAR, TAF, APRS)',wx_service_issi:'ISSI del servicio',wx_periodic_enabled:'Activar envío periódico',
     wx_periodic_icao:'ICAO de estación',wx_periodic_dest:'Destino',wx_periodic_isgroup:'El destino es grupo',wx_periodic_isgroup_hint:'(GSSI en vez de ISSI individual)',
     wx_periodic_interval:'Intervalo (segundos)',wx_interval_hint:'Mínimo 300 s (5 min) para no saturar la API meteorológica.',wx_periodic_incomplete:'Indica ICAO de estación y destino para el modo periódico.',
-    aprswx_apikey:'Clave API de aprs.fi',aprswx_apikey_ph_set:'guardada – vacío = conservar',aprswx_apikey_ph_unset:'p. ej. 123456.abcdefgh',aprswx_apikey_clear:'Quitar',aprswx_apikey_hint:'Gratis con una cuenta de aprs.fi: My account → API keys. Sin clave, el servicio APRS está desactivado.',aprswx_default_call:'Estación por defecto',aprswx_default_call_hint:'Para un "APRSWX" sin indicativo y para el envío periódico.',aprswx_max_age:'Marcar informes con más de (segundos)',aprswx_max_age_hint:'Los informes más antiguos llevan la marca "OLD". 0 = nunca.',aprswx_periodic_call:'Estación para el envío periódico',aprswx_periodic_call_hint:'Vacío = estación por defecto.',aprswx_periodic_incomplete:'El envío periódico APRS necesita clave API, estación y destino.',aprswx_key_removed:'La clave API se quitará al guardar.',aprswx_nokey:'No hay clave API guardada – las peticiones "APRSWX" no se responden.',wx_sec_general:'General',wx_sec_general_note:'para METAR y APRS',wx_sec_metar:'METAR',wx_sec_metar_note:'tiempo de aeropuertos de aviationweather.gov',wx_sec_aprs:'APRS',wx_sec_aprs_note:'estaciones APRS/CWOP de',wx_saved:'✓ Guardado – activo ya.',wx_save_partial:'General y METAR guardados, APRS no: ',aprswx_apikey_ph_set_short:'guardada',
+    aprswx_apikey:'Clave API de aprs.fi',aprswx_apikey_ph_set:'guardada – vacío = conservar',aprswx_apikey_ph_unset:'p. ej. 123456.abcdefgh',aprswx_apikey_clear:'Quitar',aprswx_apikey_hint:'Gratis con una cuenta de aprs.fi: My account → API keys. Sin clave, el servicio APRS está desactivado.',aprswx_default_call:'Estación por defecto',aprswx_default_call_hint:'Para un "APRSWX" sin indicativo y para el envío periódico.',aprswx_max_age:'Marcar informes con más de (segundos)',aprswx_max_age_hint:'Los informes más antiguos llevan la marca "OLD". 0 = nunca.',aprswx_periodic_call:'Estación para el envío periódico',aprswx_periodic_call_hint:'Vacío = estación por defecto.',aprswx_periodic_incomplete:'El envío periódico APRS necesita clave API, estación y destino.',aprswx_key_removed:'La clave API se quitará al guardar.',aprswx_nokey:'No hay clave API guardada – las peticiones "APRSWX" no se responden.',wx_sec_general:'General',wx_sec_general_note:'para METAR, TAF y APRS',wx_sec_metar:'METAR',wx_sec_metar_note:'tiempo de aeropuertos y TAF breve de aviationweather.gov',wx_sec_aprs:'APRS',wx_sec_aprs_note:'estaciones APRS/CWOP de',wx_saved:'✓ Guardado – activo ya.',wx_save_partial:'General y METAR guardados, APRS no: ',aprswx_apikey_ph_set_short:'guardada',
     ui_issi_or_gssi:'ISSI o GSSI',
     live_sds_desc:'Transmite un mensaje de texto a todos los radios de la celda, repitiéndose al intervalo de Home Mode Display.',
     live_sds_text:'Texto del mensaje (máx. 251 caracteres)',live_sds_repeat:'Repetir (0=∞)',live_sds_send:'Difundir',

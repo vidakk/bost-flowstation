@@ -1348,7 +1348,7 @@ impl SdsBsSubentity {
 
     // ── Built-in WX/METAR service ──────────────────────────────────────────
     //
-    // Extract the text from an incoming SDS, parse the weather command, fetch the METAR on
+    // Extract the text from an incoming SDS, parse the weather command, fetch METAR / TAF / WX on
     // a background thread (network I/O must not block the stack loop), then re-inject the
     // reply as a ControlCommand::SendSds — the same path the dashboard uses, so it lands
     // back in rx_sds_from_control on the stack thread.
@@ -1466,12 +1466,12 @@ impl SdsBsSubentity {
         };
         let service_issi = self.config.effective_wx_service().service_issi;
 
-        // Commands: METAR (aviationweather), WX (wttr.in) and APRSWX (aprs.fi). Anything else is
-        // not a command and gets no reply. Both do blocking network I/O, so each runs on a
-        // worker thread and re-injects its reply via the control channel.
+        // Commands: METAR and TAF (aviationweather), WX (wttr.in) and APRSWX (aprs.fi).
+        // Anything else is not a command and gets no reply. Each does blocking network I/O,
+        // so it runs on a worker thread and re-injects its reply via the control channel.
         let Some(request) = wx_service::parse_wx_request(&text) else {
             tracing::debug!(
-                "WX: ignoring non-command SDS from ISSI {} (only METAR/WX): {:?}",
+                "WX: ignoring non-command SDS from ISSI {} (only METAR/TAF/WX/APRSWX): {:?}",
                 requester_issi,
                 text
             );
@@ -1490,6 +1490,18 @@ impl SdsBsSubentity {
                         Err(e) => {
                             tracing::warn!("WX: METAR fetch {} failed: {}", icao, e);
                             format!("{icao}: unavailable")
+                        }
+                    },
+                    WxRequest::Taf(icao) => match wx_service::fetch_taf_decoded(&icao) {
+                        Ok(decoded) if !decoded.is_empty() => decoded,
+                        Ok(_) => format!("{icao}: no TAF"),
+                        Err(e) => {
+                            tracing::warn!("WX: TAF fetch {} failed: {}", icao, e);
+                            if e == "no TAF data" {
+                                format!("{icao}: no TAF")
+                            } else {
+                                format!("{icao}: unavailable")
+                            }
                         }
                     },
                     WxRequest::Wx(loc) => match wx_service::fetch_wx(&loc) {

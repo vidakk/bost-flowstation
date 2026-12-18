@@ -33,6 +33,7 @@ On top of bost-flowstation **v0.8.1**:
 | Private calls | A direct private call is set up on the control channel, so the called radio can answer, and it rings until it does. The release on the traffic channel sends both radios back to the control channel. A quiet simplex private call that a radio has already dropped is released after `individual_hangtime_secs` (`[cell_info]`, default 15 s; 0 leaves the call to the call timeout; otherwise 5–300). Both radios are free for another private call. A radio that sets up a new call is taken out of that quiet call first. With the radio's codeplug set for a direct private call, the station connects it at once. |
 | Loopback | A simplex private call to the loopback ISSI is recorded and played back on the same channel, then the call ends. It stays on the station. Off unless `[loopback]` is set (`enabled`, `issi`, `max_secs` 1–30). |
 | Station records | Last Heard is kept in a file next to the config. A radio's signal bar opens a chart of one-minute RSSI for the last day. On a Raspberry Pi, undervoltage reported by the firmware is shown on the System page and logged as a station warning. |
+| Airport forecast | A radio sends `TAF <ICAO>` to the WX service ISSI and gets a one-line forecast from aviationweather.gov: validity, wind, visibility, weather and ceiling, then the change groups that fit in one message. A longer forecast ends with `+`. Same switch as METAR. The periodic send stays the METAR. |
 
 Call type and packet data are written out in the next two sections. After that, this page is the operator guide: install, Setup, visual config, multi-cell, roaming, Fleet Control, and day-to-day use.
 
@@ -306,7 +307,7 @@ Cells of one network are **linked** when that network has a Brew link, when LST 
 
 - **Group calls** — from the network or from any radio — reach every cell with members of the group. One talker per group across all cells; an emergency call takes the floor from a normal one.
 - **Individual calls and SDS** work between radios on different cells; group SDS reaches members on every cell. Only traffic for nobody on site goes out to Brew, and talkgroups in `local_ssi_ranges` link the cells without ever reaching Brew.
-- **Asterisk (SIP)** and **WX/METAR** work from every cell; dashboard WX changes apply to all of them.
+- **Asterisk (SIP)** and **WX/METAR/TAF** work from every cell; dashboard WX changes apply to all of them.
 - Voice passed between cells is buffered and played out on the receiving cell's own timing (separate SDRs have separate clocks).
 
 ### Moving between cells

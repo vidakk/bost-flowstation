@@ -1,9 +1,10 @@
-//! Built-in WX/METAR fetch + decode.
+//! Built-in WX/METAR fetch + decode, plus a short TAF summary.
 //!
 //! Fetches a station's raw METAR from aviationweather.gov and decodes it into a compact,
 //! ASCII-only, human-readable line suitable for a TETRA SDS (which is ISO-8859-1 / ASCII
-//! and length-limited). Ported from the standalone tetraflow-sds-bot so the capability is
-//! built into FlowStation — no separate process needed.
+//! and length-limited). `TAF <ICAO>` uses the same host's TAF feed and keeps the prevailing
+//! conditions plus the change groups that fit in one reply. Ported from the standalone
+//! tetraflow-sds-bot so the capability is built into FlowStation — no separate process needed.
 //!
 //! Blocking HTTP; always call from a dedicated worker thread, never from the stack loop.
 
@@ -250,11 +251,556 @@ pub fn decode_metar(raw: &str) -> String {
     parts.join(" | ")
 }
 
-/// A recognised weather request: METAR (aviationweather, by ICAO), WX (wttr.in, by free-text
-/// location) and APRSWX (aprs.fi weather station, by callsign). Anything else gets no reply.
+const TAF_API: &str = "https://aviationweather.gov/api/data/taf";
+/// `queue_wx_reply` trims at 220 bytes. Stop short of that so a dropped change group is
+/// marked with " +" instead of cut mid-token.
+const TAF_SUMMARY_MAX: usize = 210;
+
+/// Fetch the raw TAF bulletin for an ICAO code. Lines are joined: a forecast is often
+/// wrapped. Returns Err when the feed has nothing for the station.
+pub fn fetch_taf_raw(icao: &str) -> Result<String, String> {
+    let icao = sanitize_icao(icao);
+    if icao.is_empty() {
+        return Err("empty ICAO".to_string());
+    }
+    let client = reqwest::blocking::Client::builder()
+        .timeout(Duration::from_secs(10))
+        .user_agent(USER_AGENT)
+        .build()
+        .map_err(|e| format!("client build failed: {e}"))?;
+    let url = format!("{TAF_API}?ids={icao}&format=raw");
+    let body = client
+        .get(url)
+        .send()
+        .and_then(|r| r.error_for_status())
+        .map_err(|e| format!("request failed: {e}"))?
+        .text()
+        .map_err(|e| format!("read failed: {e}"))?;
+    let line = body
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if line.is_empty() || line.to_lowercase().contains("no data") {
+        return Err("no TAF data".to_string());
+    }
+    Ok(line)
+}
+
+/// Fetch and summarise in one step. Output is ASCII-only and SDS-safe.
+pub fn fetch_taf_decoded(icao: &str) -> Result<String, String> {
+    let raw = fetch_taf_raw(icao)?;
+    let decoded = ascii_only(&decode_taf(&raw));
+    if decoded.is_empty() {
+        return Err("no TAF data".to_string());
+    }
+    Ok(decoded)
+}
+
+/// Decode a raw TAF into a short summary: station, validity, prevailing wind / visibility /
+/// weather / ceiling, then TEMPO, BECMG, FM and PROB groups while they fit in one SDS.
+/// Best-effort: unrecognised tokens are skipped.
+pub fn decode_taf(raw: &str) -> String {
+    let tokens: Vec<&str> = raw.split_whitespace().collect();
+    if tokens.is_empty() {
+        return String::new();
+    }
+    let mut i = 0;
+    // A preamble (a timestamp line, a product header) may sit in front of the bulletin.
+    while i < tokens.len() && i < 8 {
+        if tokens[i].eq_ignore_ascii_case("TAF") {
+            i += 1;
+            break;
+        }
+        if is_icao_station(tokens[i]) {
+            break;
+        }
+        i += 1;
+    }
+    let mut flag = "";
+    if i < tokens.len() && (tokens[i] == "AMD" || tokens[i] == "COR") {
+        flag = tokens[i];
+        i += 1;
+    }
+    let station = if i < tokens.len() && is_icao_station(tokens[i]) {
+        let s = tokens[i];
+        i += 1;
+        s
+    } else {
+        return String::new();
+    };
+    // Issue time (ddhhmmZ) is less useful on a radio than the validity window.
+    if i < tokens.len() && is_issue_time(tokens[i]) {
+        i += 1;
+    }
+    let valid = if i < tokens.len() && is_validity(tokens[i]) {
+        let v = format_validity(tokens[i]);
+        i += 1;
+        v
+    } else {
+        String::new()
+    };
+
+    let header = match (flag.is_empty(), valid.is_empty()) {
+        (true, true) => format!("TAF {station}"),
+        (true, false) => format!("TAF {station} {valid}"),
+        (false, true) => format!("TAF {flag} {station}"),
+        (false, false) => format!("TAF {flag} {station} {valid}"),
+    };
+    if i < tokens.len() && tokens[i] == "NIL" {
+        return format!("{header}: NIL");
+    }
+    if i < tokens.len() && tokens[i] == "CNL" {
+        return format!("{header} cancelled");
+    }
+
+    let groups = split_taf_groups(&tokens[i..]);
+    let parts: Vec<String> = groups.iter().map(|g| summarize_group(g)).filter(|s| !s.is_empty()).collect();
+    join_taf(&header, &parts)
+}
+
+struct TafGroup {
+    label: String,
+    tokens: Vec<String>,
+}
+
+fn split_taf_groups(tokens: &[&str]) -> Vec<TafGroup> {
+    let mut groups = Vec::new();
+    let mut cur = TafGroup { label: String::new(), tokens: Vec::new() };
+    let mut i = 0;
+    while i < tokens.len() {
+        let t = tokens[i];
+        if t == "RMK" {
+            break;
+        }
+        if let Some((label, consumed)) = change_label(tokens, i) {
+            if !cur.label.is_empty() || !cur.tokens.is_empty() {
+                groups.push(cur);
+            }
+            cur = TafGroup { label, tokens: Vec::new() };
+            i += consumed;
+            continue;
+        }
+        if is_temp_forecast(t) || is_qnh_token(t) || is_wind_shear(t) {
+            i += 1;
+            continue;
+        }
+        cur.tokens.push(t.to_string());
+        i += 1;
+    }
+    if !cur.label.is_empty() || !cur.tokens.is_empty() {
+        groups.push(cur);
+    }
+    groups
+}
+
+/// A change group: TEMPO/BECMG/INTER with a validity, PROB30/40 (optionally TEMPO), or FM.
+/// Returns the label and how many tokens it consumed.
+fn change_label(tokens: &[&str], i: usize) -> Option<(String, usize)> {
+    let t = tokens[i];
+    if t == "TEMPO" || t == "BECMG" || t == "INTER" {
+        if i + 1 < tokens.len() && is_validity(tokens[i + 1]) {
+            return Some((format!("{t} {}", format_validity(tokens[i + 1])), 2));
+        }
+        return Some((t.to_string(), 1));
+    }
+    if t == "PROB30" || t == "PROB40" {
+        if i + 1 < tokens.len() && (tokens[i + 1] == "TEMPO" || tokens[i + 1] == "INTER") {
+            let kind = tokens[i + 1];
+            if i + 2 < tokens.len() && is_validity(tokens[i + 2]) {
+                return Some((format!("{t} {kind} {}", format_validity(tokens[i + 2])), 3));
+            }
+            return Some((format!("{t} {kind}"), 2));
+        }
+        if i + 1 < tokens.len() && is_validity(tokens[i + 1]) {
+            return Some((format!("{t} {}", format_validity(tokens[i + 1])), 2));
+        }
+        return Some((t.to_string(), 1));
+    }
+    if let Some(hhmm) = t.strip_prefix("FM") {
+        if hhmm.len() == 6 && hhmm.chars().all(|c| c.is_ascii_digit()) {
+            return Some((format!("FM{hhmm}"), 1));
+        }
+    }
+    if t == "FM" && i + 1 < tokens.len() && is_fm_time(tokens[i + 1]) {
+        return Some((format!("FM{}", tokens[i + 1]), 2));
+    }
+    None
+}
+
+fn summarize_group(g: &TafGroup) -> String {
+    let body = summarize_conditions(&g.tokens);
+    if g.label.is_empty() {
+        body
+    } else if body.is_empty() {
+        g.label.clone()
+    } else {
+        format!("{} {body}", g.label)
+    }
+}
+
+enum TafCloud {
+    Clear(&'static str),
+    Layer { label: String, feet: u32, ceiling: bool },
+}
+
+fn summarize_conditions(tokens: &[String]) -> String {
+    let toks: Vec<&str> = tokens.iter().map(|s| s.as_str()).collect();
+    let mut wind = None;
+    let mut vis = None;
+    let mut wx: Vec<&str> = Vec::new();
+    let mut ceiling: Option<(u32, String)> = None;
+    let mut layer: Option<(u32, String)> = None;
+    let mut clear: Option<&str> = None;
+    let mut cavok = false;
+    let mut i = 0;
+    while i < toks.len() {
+        let t = toks[i];
+        if t == "CAVOK" {
+            cavok = true;
+            i += 1;
+            continue;
+        }
+        if let Some(w) = parse_wind(t) {
+            if wind.is_none() {
+                wind = Some(w);
+            }
+            i += 1;
+            if i < toks.len() && is_var_dir(toks[i]) {
+                i += 1;
+            }
+            continue;
+        }
+        if let Some((v, n)) = parse_vis(&toks[i..]) {
+            if vis.is_none() {
+                vis = Some(v);
+            }
+            i += n;
+            continue;
+        }
+        if let Some(cloud) = parse_cloud(t) {
+            match cloud {
+                TafCloud::Clear(name) => {
+                    if clear.is_none() {
+                        clear = Some(name);
+                    }
+                }
+                TafCloud::Layer { label, feet, ceiling: is_ceiling } => {
+                    if is_ceiling {
+                        if ceiling.as_ref().map(|(h, _)| feet < *h).unwrap_or(true) {
+                            ceiling = Some((feet, label));
+                        }
+                    } else if layer.as_ref().map(|(h, _)| feet < *h).unwrap_or(true) {
+                        layer = Some((feet, label));
+                    }
+                }
+            }
+            i += 1;
+            continue;
+        }
+        if t == "NSW" {
+            i += 1;
+            continue;
+        }
+        if let Some(w) = wx_word(t) {
+            if wx.len() < 2 && !wx.contains(&w) {
+                wx.push(w);
+            }
+        }
+        i += 1;
+    }
+
+    let mut parts = Vec::new();
+    if let Some(w) = wind {
+        parts.push(w);
+    }
+    if cavok {
+        parts.push("CAVOK".to_string());
+    } else {
+        if let Some(v) = vis {
+            parts.push(v);
+        }
+        parts.extend(wx.into_iter().map(|w| w.to_string()));
+        if let Some((_, label)) = ceiling {
+            parts.push(label);
+        } else if let Some((_, label)) = layer {
+            parts.push(label);
+        } else if let Some(c) = clear {
+            parts.push(c.to_string());
+        }
+    }
+    parts.join(" ")
+}
+
+fn parse_wind(w: &str) -> Option<String> {
+    if !(w.ends_with("KT") || w.ends_with("MPS")) {
+        return None;
+    }
+    let unit = if w.ends_with("KT") { "kt" } else { "m/s" };
+    let body = w.trim_end_matches("KT").trim_end_matches("MPS");
+    if let Some(rest) = body.strip_prefix("VRB") {
+        let spd: u32 = rest.split('G').next().unwrap_or("").parse().ok()?;
+        if let Some(g) = rest.split('G').nth(1) {
+            let g: u32 = g.parse().ok()?;
+            return Some(format!("Wind variable {spd}{unit} gust {g}{unit}"));
+        }
+        return Some(format!("Wind variable {spd}{unit}"));
+    }
+    if body.len() < 5 {
+        return None;
+    }
+    let dir: u32 = body[..3].parse().ok()?;
+    let rest = &body[3..];
+    let spd: u32 = rest.split('G').next().unwrap_or("").parse().ok()?;
+    if let Some(g) = rest.split('G').nth(1) {
+        let g: u32 = g.parse().ok()?;
+        Some(format!("Wind {dir} {spd}{unit} gust {g}{unit}"))
+    } else {
+        Some(format!("Wind {dir} {spd}{unit}"))
+    }
+}
+
+/// Visibility in metres (ICAO) or statute miles (US). A leading whole number plus a
+/// fraction (`1 1/2SM`) is two tokens.
+fn parse_vis(toks: &[&str]) -> Option<(String, usize)> {
+    let t = *toks.first()?;
+    if t == "9999" {
+        return Some(("Vis >10km".to_string(), 1));
+    }
+    if t.len() == 4 {
+        if let Ok(m) = t.parse::<u32>() {
+            if m >= 1000 {
+                return Some((format!("Vis {}km", m / 1000), 1));
+            }
+            return Some((format!("Vis {m}m"), 1));
+        }
+    }
+    if t.parse::<u32>().ok().filter(|n| *n < 10).is_some() {
+        if let Some(next) = toks.get(1) {
+            if let Some(v) = sm_vis(next) {
+                return Some((format!("Vis {t} {v}"), 2));
+            }
+        }
+    }
+    sm_vis(t).map(|v| (format!("Vis {v}"), 1))
+}
+
+fn sm_vis(t: &str) -> Option<String> {
+    let body = t.strip_suffix("SM")?;
+    if body.is_empty() {
+        return None;
+    }
+    if let Some(n) = body.strip_prefix('P') {
+        if sm_number(n) {
+            return Some(format!(">{n}SM"));
+        }
+    }
+    if let Some(n) = body.strip_prefix('M') {
+        if sm_number(n) {
+            return Some(format!("<{n}SM"));
+        }
+    }
+    if sm_number(body) {
+        return Some(format!("{body}SM"));
+    }
+    None
+}
+
+fn sm_number(s: &str) -> bool {
+    !s.is_empty() && s.chars().all(|c| c.is_ascii_digit() || c == '/')
+}
+
+fn parse_cloud(t: &str) -> Option<TafCloud> {
+    match t {
+        "SKC" | "CLR" | "NCD" => return Some(TafCloud::Clear("Clear")),
+        "NSC" => return Some(TafCloud::Clear("NSC")),
+        _ => {}
+    }
+    let (kind, rest, ceiling) = if let Some(rest) = t.strip_prefix("VV") {
+        ("VV", rest, true)
+    } else if t.len() >= 6 {
+        let kind = match &t[..3] {
+            "FEW" => "FEW",
+            "SCT" => "SCT",
+            "BKN" => "BKN",
+            "OVC" => "OVC",
+            _ => return None,
+        };
+        let ceiling = kind == "BKN" || kind == "OVC";
+        (kind, &t[3..], ceiling)
+    } else {
+        return None;
+    };
+    if rest.len() < 3 {
+        return None;
+    }
+    let feet = rest[..3].parse::<u32>().ok()? * 100;
+    let extra = if rest[3..].contains("CB") {
+        " CB"
+    } else if rest[3..].contains("TCU") {
+        " TCU"
+    } else if rest.len() > 3 {
+        return None;
+    } else {
+        ""
+    };
+    Some(TafCloud::Layer {
+        label: format!("{kind} {feet}ft{extra}"),
+        feet,
+        ceiling,
+    })
+}
+
+fn wx_word(t: &str) -> Option<&'static str> {
+    Some(match t {
+        "BR" => "Mist",
+        "FG" => "Fog",
+        "FZFG" => "Fz fog",
+        "MIFG" => "Shallow fog",
+        "BCFG" => "Fog patches",
+        "PRFG" => "Partial fog",
+        "HZ" => "Haze",
+        "FU" => "Smoke",
+        "DU" => "Dust",
+        "SA" => "Sand",
+        "VA" => "Volcanic ash",
+        "SQ" => "Squall",
+        "FC" => "Funnel",
+        "TS" | "VCTS" => "TS",
+        "RA" => "Rain",
+        "-RA" => "Lt rain",
+        "+RA" => "Hvy rain",
+        "DZ" => "Drizzle",
+        "-DZ" => "Lt drizzle",
+        "+DZ" => "Hvy drizzle",
+        "SN" => "Snow",
+        "-SN" => "Lt snow",
+        "+SN" => "Hvy snow",
+        "SG" => "Snow grains",
+        "PL" => "Ice pellets",
+        "IC" => "Ice crystals",
+        "GR" => "Hail",
+        "GS" => "Small hail",
+        "SHRA" => "Showers",
+        "-SHRA" => "Lt showers",
+        "+SHRA" => "Hvy showers",
+        "SHSN" | "-SHSN" => "Snow showers",
+        "+SHSN" => "Hvy snow showers",
+        "TSRA" | "+TSRA" | "-TSRA" => "TS+rain",
+        "TSSN" | "+TSSN" => "TS+snow",
+        "FZRA" | "-FZRA" | "+FZRA" => "Fz rain",
+        "FZDZ" | "-FZDZ" => "Fz drizzle",
+        "SNRA" | "RASN" => "Snow/rain",
+        "BLSN" => "Blowing snow",
+        "DRSN" => "Drifting snow",
+        "UP" => "Precip",
+        "VCSH" => "Showers nearby",
+        _ => return None,
+    })
+}
+
+fn is_icao_station(t: &str) -> bool {
+    t.len() == 4 && t.chars().all(|c| c.is_ascii_alphabetic())
+}
+
+fn is_issue_time(t: &str) -> bool {
+    t.len() == 7 && t.ends_with('Z') && t[..6].chars().all(|c| c.is_ascii_digit())
+}
+
+fn is_validity(t: &str) -> bool {
+    let b = t.as_bytes();
+    b.len() == 9 && b[4] == b'/' && t.bytes().enumerate().all(|(i, c)| i == 4 || c.is_ascii_digit())
+}
+
+fn format_validity(t: &str) -> String {
+    format!("{}-{}Z", &t[..4], &t[5..])
+}
+
+fn is_fm_time(t: &str) -> bool {
+    t.len() == 6 && t.chars().all(|c| c.is_ascii_digit())
+}
+
+fn is_var_dir(t: &str) -> bool {
+    let mut sides = t.split('V');
+    match (sides.next(), sides.next(), sides.next()) {
+        (Some(a), Some(b), None) => a.len() == 3 && b.len() == 3 && a.chars().all(|c| c.is_ascii_digit()) && b.chars().all(|c| c.is_ascii_digit()),
+        _ => false,
+    }
+}
+
+fn is_temp_forecast(t: &str) -> bool {
+    (t.starts_with("TX") || t.starts_with("TN")) && t.contains('/')
+}
+
+fn is_qnh_token(t: &str) -> bool {
+    if let Some(rest) = t.strip_prefix('Q') {
+        return !rest.is_empty() && rest.chars().all(|c| c.is_ascii_digit());
+    }
+    t.starts_with('A') && t.len() == 5 && t[1..].chars().all(|c| c.is_ascii_digit())
+}
+
+fn is_wind_shear(t: &str) -> bool {
+    t.starts_with("WS") && t.contains('/')
+}
+
+fn join_taf(header: &str, groups: &[String]) -> String {
+    let mut out = header.to_string();
+    if out.len() > TAF_SUMMARY_MAX {
+        out.truncate(TAF_SUMMARY_MAX);
+        return out;
+    }
+    let mut i = 0;
+    while i < groups.len() {
+        let more_after = i + 1 < groups.len();
+        let reserve = if more_after { 2 } else { 0 };
+        let add = 3 + groups[i].len(); // " | "
+        if out.len() + add + reserve <= TAF_SUMMARY_MAX {
+            out.push_str(" | ");
+            out.push_str(&groups[i]);
+            i += 1;
+            continue;
+        }
+        if i == 0 {
+            let budget = TAF_SUMMARY_MAX.saturating_sub(out.len() + 3 + reserve);
+            let piece = clip_at_word(&groups[i], budget);
+            if !piece.is_empty() {
+                out.push_str(" | ");
+                out.push_str(&piece);
+            }
+        }
+        if i < groups.len() && out.len() + 2 <= TAF_SUMMARY_MAX {
+            out.push_str(" +");
+        }
+        break;
+    }
+    out
+}
+
+fn clip_at_word(s: &str, budget: usize) -> String {
+    if s.len() <= budget {
+        return s.to_string();
+    }
+    if budget < 4 {
+        return String::new();
+    }
+    let mut end = budget;
+    if let Some(sp) = s[..end].rfind(' ') {
+        if sp > budget / 2 {
+            end = sp;
+        }
+    }
+    s[..end].trim_end().to_string()
+}
+
+/// A recognised weather request: METAR (aviationweather, by ICAO), TAF (same source, short
+/// forecast), WX (wttr.in, by free-text location) and APRSWX (aprs.fi weather station, by
+/// callsign). Anything else gets no reply.
 pub enum WxRequest {
     /// `METAR <ICAO>` — decoded aviationweather METAR for the station.
     Metar(String),
+    /// `TAF <ICAO>` — short aviationweather TAF summary for the station.
+    Taf(String),
     /// `WX <location>` — wttr.in current conditions for the location.
     Wx(String),
     /// `APRSWX <CALL>` — latest aprs.fi weather report of an APRS station. An empty string
@@ -262,9 +808,9 @@ pub enum WxRequest {
     Aprs(String),
 }
 
-/// Parse an SDS text payload into a weather request. Recognises exactly two commands,
-/// case-insensitive: `METAR <ICAO>` and `WX <location>`. Returns `None` for anything else —
-/// no PING/HELP/parrot/usage replies, matching the "only these two functions" service scope.
+/// Parse an SDS text payload into a weather request. Recognises `METAR <ICAO>`,
+/// `TAF <ICAO>`, `WX <location>` and `APRSWX [CALL]`, case-insensitive. Returns `None`
+/// for anything else — no PING/HELP/parrot/usage replies.
 pub fn parse_wx_request(text: &str) -> Option<WxRequest> {
     let trimmed = text.trim();
 
@@ -272,6 +818,13 @@ pub fn parse_wx_request(text: &str) -> Option<WxRequest> {
         let icao = sanitize_icao(rest);
         if icao.len() >= 3 {
             return Some(WxRequest::Metar(icao));
+        }
+        return None;
+    }
+    if let Some(rest) = strip_prefix_ci(trimmed, "TAF ") {
+        let icao = sanitize_icao(rest);
+        if icao.len() >= 3 {
+            return Some(WxRequest::Taf(icao));
         }
         return None;
     }
@@ -742,6 +1295,74 @@ mod tests {
     }
 
     #[test]
+    fn request_taf_prefix() {
+        assert!(matches!(parse_wx_request("TAF LROP"), Some(WxRequest::Taf(ref s)) if s == "LROP"));
+        assert!(matches!(parse_wx_request("taf kjfk please"), Some(WxRequest::Taf(ref s)) if s == "KJFK"));
+        assert!(parse_wx_request("TAF LR").is_none());
+        assert!(parse_wx_request("TAFFY LROP").is_none());
+    }
+
+    #[test]
+    fn decode_taf_prevailing_and_changes() {
+        let raw = "TAF LROP 181100Z 1812/1912 25012KT 9999 SCT030 TEMPO 1812/1818 25015G25KT 4000 -RA BKN012 BECMG 1818/1820 20008KT";
+        assert_eq!(
+            decode_taf(raw),
+            "TAF LROP 1812-1912Z | Wind 250 12kt Vis >10km SCT 3000ft | TEMPO 1812-1818Z Wind 250 15kt gust 25kt Vis 4km Lt rain BKN 1200ft | BECMG 1818-1820Z Wind 200 8kt"
+        );
+    }
+
+    #[test]
+    fn decode_taf_nil_cancelled_cavok_and_prob() {
+        assert_eq!(decode_taf("TAF EGLL 181100Z NIL"), "TAF EGLL: NIL");
+        assert_eq!(decode_taf("TAF AMD LROP 181200Z 1812/1912 CNL"), "TAF AMD LROP 1812-1912Z cancelled");
+        assert_eq!(
+            decode_taf("TAF LIRF 181100Z 1812/1912 32008KT CAVOK TEMPO 1812/1816 32015G28KT"),
+            "TAF LIRF 1812-1912Z | Wind 320 8kt CAVOK | TEMPO 1812-1816Z Wind 320 15kt gust 28kt"
+        );
+        assert_eq!(
+            decode_taf("TAF EHAM 181100Z 1812/1918 24012KT 9999 FEW025 PROB30 TEMPO 1814/1818 4000 TSRA BKN010CB"),
+            "TAF EHAM 1812-1918Z | Wind 240 12kt Vis >10km FEW 2500ft | PROB30 TEMPO 1814-1818Z Vis 4km TS+rain BKN 1000ft CB"
+        );
+    }
+
+    #[test]
+    fn decode_taf_us_and_metres() {
+        assert_eq!(
+            decode_taf("TAF KJFK 181720Z 1818/1924 25015G25KT P6SM SCT040 BKN250 FM190000 22012KT P6SM SCT050 FM190600 19008KT P6SM SKC"),
+            "TAF KJFK 1818-1924Z | Wind 250 15kt gust 25kt Vis >6SM BKN 25000ft | FM190000 Wind 220 12kt Vis >6SM SCT 5000ft | FM190600 Wind 190 8kt Vis >6SM Clear"
+        );
+        assert_eq!(
+            decode_taf("TAF KORD 181130Z 1812/1918 18010KT 1 1/2SM BR BKN015"),
+            "TAF KORD 1812-1918Z | Wind 180 10kt Vis 1 1/2SM Mist BKN 1500ft"
+        );
+        assert_eq!(
+            decode_taf("TAF UUWW 181100Z 1812/1818 VRB03MPS 0800 FZFG OVC003"),
+            "TAF UUWW 1812-1818Z | Wind variable 3m/s Vis 800m Fz fog OVC 300ft"
+        );
+        // NSW is "no significant weather" and is not worth a slot. Remarks and the max/min
+        // temperature groups are dropped.
+        assert_eq!(
+            decode_taf("TAF LROP 181100Z 1812/1912 25012KT 4000 -RA BKN012 TX12/1815Z BECMG 1815/1818 9999 NSW SCT040 RMK NEXT"),
+            "TAF LROP 1812-1912Z | Wind 250 12kt Vis 4km Lt rain BKN 1200ft | BECMG 1815-1818Z Vis >10km SCT 4000ft"
+        );
+    }
+
+    #[test]
+    fn decode_taf_preamble_and_length_cap() {
+        let wrapped = "2026/12/18 11:00\nTAF COR LROP 181100Z 1812/1912 25012KT 9999 NSC";
+        assert_eq!(decode_taf(wrapped), "TAF COR LROP 1812-1912Z | Wind 250 12kt Vis >10km NSC");
+
+        let mut raw = String::from("TAF KJFK 181720Z 1818/1924 25015G25KT P6SM BKN040");
+        for h in 0..12 {
+            raw.push_str(&format!(" FM19{h:02}00 18010KT P6SM SCT040"));
+        }
+        let out = decode_taf(&raw);
+        assert!(out.len() <= 210, "{} bytes: {out}", out.len());
+        assert!(out.ends_with(" +"), "{out}");
+        assert!(out.starts_with("TAF KJFK 1818-1924Z | Wind 250 15kt gust 25kt Vis >6SM BKN 4000ft | FM"));
+    }
+
+    #[test]
     fn request_wx_prefix() {
         assert!(matches!(parse_wx_request("WX Bucharest"), Some(WxRequest::Wx(ref s)) if s == "Bucharest"));
         assert!(matches!(parse_wx_request("wx Cluj Napoca"), Some(WxRequest::Wx(ref s)) if s == "Cluj Napoca"));
@@ -804,7 +1425,7 @@ mod tests {
 
     #[test]
     fn request_only_two_commands() {
-        // Anything that is not METAR/WX yields no command (no PING/HELP/bare/usage).
+        // Anything that is not METAR/TAF/WX/APRSWX yields no command (no PING/HELP/bare/usage).
         assert!(parse_wx_request("PING").is_none());
         assert!(parse_wx_request("HELP").is_none());
         assert!(parse_wx_request("LROP").is_none());

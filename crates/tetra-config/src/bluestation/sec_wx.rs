@@ -1,22 +1,22 @@
 use serde::Deserialize;
 
-/// Built-in WX/METAR SDS service configuration.
+/// Built-in WX/METAR/TAF SDS service configuration.
 ///
 /// Two independent capabilities:
-///   1. On-demand: a radio sends an SDS like "METAR LROP" (or just "LROP") to
-///      `service_issi`; the BS fetches the METAR, decodes it to a human-readable line, and
-///      replies to the sender. Enabled by `enabled`.
+///   1. On-demand: a radio sends "METAR <ICAO>", "TAF <ICAO>" or "WX <location>" to
+///      `service_issi` and gets one ASCII reply. Enabled by `enabled`.
 ///   2. Periodic: the BS auto-sends the decoded METAR for `periodic_icao` to
 ///      `periodic_issi` every `periodic_interval_secs`. Enabled by `periodic_enabled`.
+///      TAF is on demand only.
 ///
 /// All of this runs inside FlowStation — no external bot needed. The dashboard can toggle
 /// `enabled`/`periodic_enabled` and change the target ISSIs/ICAO at runtime.
 #[derive(Debug, Clone)]
 pub struct CfgWxService {
-    /// Master on/off for the on-demand METAR responder.
+    /// Master on/off for the on-demand weather responder (METAR, TAF, WX).
     pub enabled: bool,
     /// ISSI that radios address to request weather (e.g. 9998). When a local SDS arrives
-    /// for this ISSI and the service is enabled, the text is treated as an ICAO request.
+    /// for this ISSI and the service is enabled, the text is parsed as a weather command.
     pub service_issi: u32,
     /// On/off for periodic auto-broadcast of a fixed station's METAR.
     pub periodic_enabled: bool,

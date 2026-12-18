@@ -646,14 +646,17 @@ voice_service = true
 
 ###############################################################################
 
-# OPTIONAL: Built-in WX/METAR SDS service (FlowStation)
+# OPTIONAL: Built-in WX/METAR/TAF SDS service (FlowStation)
 #
 # A weather responder that runs inside FlowStation — no external bot needed.
 #
-#   On-demand:  a radio sends an SDS like "METAR LROP" (or "WX LROP", or just "LROP")
-#               to service_issi and receives a decoded, ASCII report back.
+#   On-demand:  a radio sends an SDS to service_issi and gets one ASCII reply:
+#               "METAR LROP"     decoded airport observation (aviationweather.gov)
+#               "TAF LROP"       short forecast from the same source; change groups
+#                                that do not fit are marked with a trailing "+"
+#               "WX Bucharest"   current conditions for a place name (wttr.in)
 #   Periodic:   FlowStation auto-sends a fixed station's METAR to periodic_issi every
-#               periodic_interval_secs (minimum 300 s).
+#               periodic_interval_secs (minimum 300 s). TAF is on demand only.
 #
 # Everything here can also be toggled/edited live from the dashboard (Config page),
 # which writes the values back to this section.
