@@ -6,6 +6,11 @@
 //! terminal lands on that network's cells and is routed to its core. Omit the section for the
 //! classic single-network station: `[net_info]` plus an optional `[brew]` / `[lst_dispatch]`.
 //!
+//! Development rule: no bridging separate cores to TetraPack. Each network's registrations,
+//! calls, voice and SDS stay on that network's own core. A `via` network is reached by the named
+//! network's brew-server, which may itself link to TetraPack; this station does not forward one
+//! core's traffic onto TetraPack or onto another core. See `Docs/networks.md`.
+//!
 //! ```toml
 //! network = "tetrapack"            # the primary cell's network (required with [networks])
 //!
