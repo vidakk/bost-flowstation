@@ -16,7 +16,7 @@
 
 This tree tracks bost-flowstation **`main`**. Some changes were pulled from **`beta`**; those stay attributed to `beta`.
 
-**Tested hardware:** LimeSDR Mini 2.0 · SXceiver · µCell BB · Ettus USRP B210 (and XC7K325T clones) · Motorola MXP600 · Motorola MTM800E · Motorola MTM5400 · Motorola MTP850 · Sepura STP9000 · Sepura SRG3500 · Sepura SRG3900 · Sepura SC2229
+**Tested hardware:** Z32IT PA Mini · LimeSDR Mini 2.0 · SXceiver · µCell BB · Ettus USRP B210 (and XC7K325T clones) · Motorola MXP600 · Motorola MTP3550 2.0 · Motorola MTM800E · Motorola MTM5400 · Motorola MTP850 · Sepura STP9000 · Sepura SRG3500 · Sepura SRG3900 · Sepura SC2229
 
 > Protocol details, Brew theory, Asterisk/DAPNET/GeoAlarm and upstream bug history live in the [original FlowStation README](https://github.com/razvanzeces/flowstation/blob/main/README.md). This page is how to run this station, and what it adds on top of bost-flowstation v0.8.1. How the process is built: [`Docs/architecture.md`](Docs/architecture.md).
 
