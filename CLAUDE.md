@@ -45,6 +45,16 @@ cargo check -p bluestation-bs --features asterisk   # Asterisk code only compile
   (`git -c user.name=… -c user.email=… commit`) because the first workstation had no git identity.
 - Prefer small, reviewed commits; ask before pushing.
 
+## Development rules
+
+- **No bridging separate cores to TetraPack.** Each network keeps its own Brew core, is reached
+  `via` another network's brew-server, or has no core and stays local. The station delivers that
+  network's registrations, group attachments, calls, voice and SDS only to its own core.
+  TetraPack is one core (`core.tetrapack.online`, or a network a brew-server already reaches).
+  When a brew-server links to TetraPack and bridges talkgroups there, that bridge stays on the
+  server. This station does not forward a separate core's traffic into TetraPack, or TetraPack's
+  traffic into another core. Full statement: [`Docs/networks.md`](Docs/networks.md).
+
 ## Multi-cell architecture in one paragraph
 
 Each `[[cells]]` entry runs its own radio stack (PHY→CMCE) on its own SDR thread with a config from
