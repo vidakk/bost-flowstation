@@ -34,6 +34,11 @@ use tetra_config::bluestation::CfgBrew;
 
 pub const BREW_PROTOCOL_VERSION: &str = "brew";
 
+/// Software name in the `User-Agent` of the Brew connection: the upstream project this fork is
+/// built on, whose Brew client it uses. Kept apart from [`tetra_core::PRODUCT_NAME`], so renaming
+/// the station's display does not make it an unknown client to a Brew server such as TetraPack.
+pub const BREW_CLIENT_NAME: &str = "Bost FlowStation";
+
 /// Build a [`WebSocketTransportConfig`] from the Brew section of the stack config.
 ///
 /// This wires the Brew-specific defaults (endpoint path `/brew/`, subprotocol `"brew"`,
@@ -49,7 +54,7 @@ pub fn websocket_transport_config(cfg: &CfgBrew) -> WebSocketTransportConfig {
         },
         endpoint_path: "/brew/".to_string(),
         subprotocol: Some(BREW_PROTOCOL_VERSION.to_string()),
-        user_agent: format!("{}/{}", tetra_core::PRODUCT_NAME, tetra_core::STACK_VERSION),
+        user_agent: brew_user_agent(),
         heartbeat_interval: Duration::from_secs(10),
         heartbeat_timeout: Duration::from_secs(30),
         custom_root_certs: None,
@@ -57,7 +62,23 @@ pub fn websocket_transport_config(cfg: &CfgBrew) -> WebSocketTransportConfig {
     }
 }
 
+/// `User-Agent` of the Brew connection, `<software-name>/<software-version>` as the Brew
+/// specification asks for.
+fn brew_user_agent() -> String {
+    format!("{}/{}", BREW_CLIENT_NAME, tetra_core::STACK_VERSION)
+}
+
 /// Create a [`WebSocketTransport`] configured for Brew from the stack config.
 pub fn new_websocket_transport(cfg: &CfgBrew) -> WebSocketTransport {
     WebSocketTransport::new(websocket_transport_config(cfg))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn brew_user_agent_names_the_upstream_client() {
+        assert_eq!(brew_user_agent(), format!("Bost FlowStation/{}", tetra_core::STACK_VERSION));
+    }
 }

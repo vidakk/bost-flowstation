@@ -4,6 +4,8 @@ Operator notes. The dashboard shows the sections of this file after the running 
 
 ## station — fork changes on top of v0.8.1 (builds show as v0.8.1-commit)
 
+- **The Brew connection identifies as Bost FlowStation again.** Since the rename the station sent `TETRA Voxcaster/<version>` as its User-Agent to the Brew server. It now sends `Bost FlowStation/<version>`, the project this fork is built on and whose Brew client it uses. TetraPack had been closing the Voxcaster sessions about ten seconds after login; whether the name was the reason is not confirmed. The dashboard, the Telegram alerts and the display keep the name TETRA Voxcaster.
+
 - **A short airport forecast by SDS.** A radio sends `TAF <ICAO>` (for example `TAF LROP`) to the WX service ISSI and gets one line from aviationweather.gov: the validity window, wind, visibility, weather and ceiling, then as many TEMPO, BECMG, FM and PROB groups as fit in the message. A forecast that continues past that ends with `+`. `NIL` and a cancelled forecast are said as such. It uses the same on/off switch as METAR and WX. The periodic send stays the METAR for the configured station.
 
 - **A documentation-only push no longer shows as an update.** The dashboard compared only the commit of the build with the tip of the OTA branch, so any push, an edit to a README included, offered an update. The check now asks GitHub which files changed and offers an update only when something besides `Docs/` and `*.md` files changed. If GitHub does not answer that, the update is offered as before. An OTA started anyway after such a push brings the checkout up to date and says no rebuild is needed, instead of running a release build.
