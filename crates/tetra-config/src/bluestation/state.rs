@@ -599,6 +599,14 @@ impl Default for GeoalarmRuntimeStatus {
     }
 }
 
+/// Runtime override for SDS DGNA control (`[dgna_sds]`), edited from the dashboard.
+#[derive(Debug, Clone, Default)]
+pub struct DgnaSdsRuntimeOverride {
+    pub enabled: bool,
+    pub service_issi: u32,
+    pub operator_issis: Vec<u32>,
+}
+
 /// Runtime override for SDS U-STATUS command control (ISSI 9999), edited from the dashboard.
 ///
 /// When `Some`, takes precedence over `[cell_info.sds_command_control]` in the config file so
@@ -795,6 +803,8 @@ pub struct StackState {
     pub snom_notify_override: Option<SnomNotifyRuntimeOverride>,
     /// Runtime override for SDS command control (U-STATUS → ISSI 9999). See SdsCommandRuntimeOverride.
     pub sds_command_override: Option<SdsCommandRuntimeOverride>,
+    /// Runtime override for SDS DGNA control. See DgnaSdsRuntimeOverride.
+    pub dgna_sds_override: Option<DgnaSdsRuntimeOverride>,
     /// Next TPG2200 ActionURL incident number. Initialised lazily from `[tpg2200_action]`.
     pub tpg2200_action_next_incident: Option<u16>,
     /// Runtime Asterisk SIP/RTP bridge status for `/api/asterisk/status` and the dashboard tab.
@@ -1032,6 +1042,7 @@ impl Default for StackState {
             geoalarm_override: None,
             snom_notify_override: None,
             sds_command_override: None,
+            dgna_sds_override: None,
             tpg2200_action_next_incident: None,
             asterisk_status: AsteriskRuntimeStatus::default(),
             dapnet_status: DapnetRuntimeStatus::default(),

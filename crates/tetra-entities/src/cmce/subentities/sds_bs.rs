@@ -173,6 +173,8 @@ pub struct SdsBsSubentity {
     /// retransmitted U-STATUS does not run the action again. Pruned and capped — see
     /// `SDS_CMD_REPEAT_WINDOW` / `SDS_CMD_DEDUP_MAX` and `sds_command_is_new`.
     recent_commands: std::collections::HashMap<(u32, u16), std::time::Instant>,
+    /// Last DGNA SDS text from each radio, so a retransmission does not regroup twice.
+    recent_dgna_sds: std::collections::HashMap<(u32, String), std::time::Instant>,
     /// Statuses delivered with D-STATUS whose layer 2 outcome is still open (`[status] ack`).
     status_answers: Vec<PendingStatusAnswer>,
 }
@@ -194,6 +196,7 @@ impl SdsBsSubentity {
             status_answers: Vec::new(),
             emergency_sessions: std::collections::HashMap::new(),
             recent_commands: std::collections::HashMap::new(),
+            recent_dgna_sds: std::collections::HashMap::new(),
         }
     }
 
@@ -573,6 +576,26 @@ impl SdsBsSubentity {
             tracing::info!("SDS: {} is disabled, dropping its SDS", source_ssi);
             return;
         }
+        // SDS DGNA control: text to the configured service ISSI. After the disabled-radio
+        // drop, so a stunned radio cannot regroup. Consumed locally.
+        let dgna = self.config.effective_dgna_sds();
+        if dgna.enabled && dest_ssi == dgna.service_issi {
+            if Self::is_sds_tl_report(&pdu.user_defined_data) {
+                tracing::debug!("SDS: absorbing SDS-TL delivery report to DGNA service from ISSI {}", source_ssi);
+                return;
+            }
+            if let Some(mr) = Self::sds_tl_message_reference(&pdu.user_defined_data) {
+                let report = SdsUserData::Type4(32, vec![0x82u8, 0x10u8, 0x00u8, mr]);
+                self.send_d_sds_data(queue, dgna.service_issi, source_ssi, SsiType::Issi, report);
+            }
+            self.handle_dgna_sds(queue, source_ssi, &pdu.user_defined_data);
+            self.emit(TelemetryEvent::SdsActivity {
+                source_issi: source_ssi,
+                dest_issi: dest_ssi,
+            });
+            return;
+        }
+
         let mut lip_brew_forwarded = false;
         if is_lip {
             if let Some(fwd_issi) = net_brew::lip_forward_issi(&self.config) {
@@ -1954,6 +1977,144 @@ impl SdsBsSubentity {
             }
         }
         self.recent_commands.insert((source_ssi, status_code), now).is_none()
+    }
+
+    fn dgna_sds_is_new(&mut self, source_ssi: u32, text: &str) -> bool {
+        let now = std::time::Instant::now();
+        self.recent_dgna_sds
+            .retain(|_, last| now.duration_since(*last) < SDS_CMD_REPEAT_WINDOW);
+        if self.recent_dgna_sds.len() >= SDS_CMD_DEDUP_MAX {
+            let oldest = self
+                .recent_dgna_sds
+                .iter()
+                .min_by_key(|(_, last)| **last)
+                .map(|(k, _)| k.clone());
+            if let Some(key) = oldest {
+                self.recent_dgna_sds.remove(&key);
+            }
+        }
+        self.recent_dgna_sds
+            .insert((source_ssi, text.to_ascii_uppercase()), now)
+            .is_none()
+    }
+
+    /// Handle a DGNA SDS (`GA` / `GU` / `G?`) addressed to the control ISSI.
+    fn handle_dgna_sds(&mut self, queue: &mut MessageQueue, source_ssi: u32, data: &SdsUserData) {
+        use super::dgna_sds::{needs_operator, parse_dgna_sds, USAGE};
+
+        let cfg = self.config.effective_dgna_sds();
+        let text = Self::extract_sds_text(data);
+        tracing::info!("DGNA-SDS: request from ISSI {}: {:?}", source_ssi, text);
+
+        if !self.dgna_sds_is_new(source_ssi, text.trim()) {
+            tracing::info!(
+                "DGNA-SDS: ISSI {} re-sent {:?} within {}s — retransmission, not executing again",
+                source_ssi,
+                text,
+                SDS_CMD_REPEAT_WINDOW.as_secs()
+            );
+            return;
+        }
+
+        let reply = match parse_dgna_sds(&text) {
+            Err(usage) => usage,
+            Ok(cmd) => {
+                if needs_operator(&cmd, source_ssi) && !cfg.operator_issis.contains(&source_ssi) {
+                    "Not authorized".to_string()
+                } else {
+                    self.run_dgna_sds(queue, source_ssi, cmd)
+                }
+            }
+        };
+        let reply = if reply.is_empty() { USAGE.to_string() } else { reply };
+        self.send_text_sds(queue, cfg.service_issi, source_ssi, &reply);
+    }
+
+    fn run_dgna_sds(&mut self, queue: &mut MessageQueue, source_ssi: u32, cmd: super::dgna_sds::DgnaSdsCommand) -> String {
+        use super::dgna_sds::DgnaSdsCommand;
+
+        match cmd {
+            DgnaSdsCommand::Query { issi } => {
+                let target = issi.unwrap_or(source_ssi);
+                if !self.config.state_read().subscribers.is_registered(target) {
+                    return format!("{target} not on this cell");
+                }
+                let mut groups = self.config.state_read().subscribers.device_groups_of(target);
+                groups.sort_by_key(|g| g.gssi);
+                if groups.is_empty() {
+                    format!("{target}: no groups")
+                } else {
+                    let list: Vec<String> = groups.iter().map(|g| g.gssi.to_string()).collect();
+                    format!("{target}: {}", list.join(" "))
+                }
+            }
+            DgnaSdsCommand::Assign { gssi, targets } => self.apply_dgna_sds(queue, source_ssi, gssi, targets, true),
+            DgnaSdsCommand::Unassign { gssi, targets } => self.apply_dgna_sds(queue, source_ssi, gssi, targets, false),
+        }
+    }
+
+    fn apply_dgna_sds(
+        &mut self,
+        queue: &mut MessageQueue,
+        source_ssi: u32,
+        gssi: u32,
+        targets: super::dgna_sds::DgnaSdsTargets,
+        attach: bool,
+    ) -> String {
+        let verb = if attach { "GA" } else { "GU" };
+        let issis = match self.resolve_dgna_targets(source_ssi, &targets) {
+            Ok(v) => v,
+            Err(e) => return e,
+        };
+        if issis.is_empty() {
+            return "No radios".to_string();
+        }
+        let mode = self.config.config().cell.dgna_attachment_mode;
+        let mut ok = 0usize;
+        let mut missing = Vec::new();
+        for issi in &issis {
+            if !self.config.state_read().subscribers.is_registered(*issi) {
+                missing.push(*issi);
+                continue;
+            }
+            queue.push_back(SapMsg {
+                sap: Sap::Control,
+                src: TetraEntity::Cmce,
+                dest: TetraEntity::Mm,
+                msg: SapMsgInner::MmDgnaRequest {
+                    issi: *issi,
+                    gssi,
+                    mnemonic: None,
+                    attachment_mode: mode,
+                    attach,
+                },
+            });
+            ok += 1;
+        }
+        if ok == 0 {
+            if missing.len() == 1 {
+                format!("{} not on this cell", missing[0])
+            } else {
+                "No radios on this cell".to_string()
+            }
+        } else if missing.is_empty() {
+            format!("{verb} {gssi}: {ok} radio(s)")
+        } else {
+            format!("{verb} {gssi}: {ok} radio(s), skipped {}", missing.len())
+        }
+    }
+
+    fn resolve_dgna_targets(&self, source_ssi: u32, targets: &super::dgna_sds::DgnaSdsTargets) -> Result<Vec<u32>, String> {
+        use super::dgna_sds::DgnaSdsTargets;
+        match targets {
+            DgnaSdsTargets::Sender => Ok(vec![source_ssi]),
+            DgnaSdsTargets::Issis(issis) => Ok(issis.clone()),
+            DgnaSdsTargets::All => {
+                let mut issis: Vec<u32> = self.config.state_read().subscribers.all_registered_issis().collect();
+                issis.sort_unstable();
+                Ok(issis)
+            }
+        }
     }
 
     fn handle_sds_command_status(&mut self, queue: &mut MessageQueue, source_ssi: u32, status: &PreCodedStatus) {

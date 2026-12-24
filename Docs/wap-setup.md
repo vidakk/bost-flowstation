@@ -120,8 +120,10 @@ Use the same `address` and `port` you set above. The homepage is one WML card.
 It shows how many radios are registered, the station uptime, the station's LAN
 address, and one line per radio: ISSI, signal in dBFS, and how long it has
 been idle (`45s`, `4m`, `2h`, `3d`). A health line appears only when the
-station is not OK. When the proxy is on, the card has a Web link. Radios that
-do not fit continue on the next card; the radio follows Prev and Next.
+station is not OK. When the proxy is on, the card has a Web link. Each enabled
+local service is a link with its live ISSI, for example `9996 DGNA`. Opening
+the link shows a short help card for that ISSI and Back. Radios that do not
+fit continue on the next card; the radio follows Prev and Next.
 
 ## Verifying it works
 

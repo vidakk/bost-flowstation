@@ -37,6 +37,9 @@ pub use sec_asterisk::*;
 pub mod sec_loopback;
 pub use sec_loopback::*;
 
+pub mod sec_dgna_sds;
+pub use sec_dgna_sds::*;
+
 pub mod sec_dapnet;
 pub use sec_dapnet::*;
 

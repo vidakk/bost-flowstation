@@ -6504,6 +6504,35 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
 
       <div class="card">
         <div class="card-head">
+          <div class="card-title" data-i18n="dgna_sds_title">SDS DGNA</div>
+          <div class="card-actions">
+            <button class="btn btn-primary" onclick="saveDgnaSds()"><span class="btn-icon" data-icon="save"></span><span data-i18n="save">Save</span></button>
+          </div>
+        </div>
+        <div class="card-body">
+          <div style="color:var(--muted);font-size:13px;margin-bottom:12px" data-i18n="dgna_sds_help">
+            Radios send a text SDS to the control ISSI: GA assigns a talkgroup, GU unassigns it, G? lists groups. A radio may regroup itself. Operator ISSIs may regroup other radios or every radio on the cell (A or ALL).
+          </div>
+          <label class="field" style="cursor:pointer">
+            <span class="field-label" data-i18n="dgna_sds_enabled">Enable SDS DGNA</span>
+            <span class="field-control"><span class="sw"><input type="checkbox" id="dgna-sds-enabled"><i></i></span></span>
+          </label>
+          <div class="field">
+            <span class="field-label" data-i18n="dgna_sds_issi">Control ISSI</span>
+            <span class="field-control"><input type="number" id="dgna-sds-issi" class="form-input" min="1" max="16777215" placeholder="9996" style="width:160px"></span>
+          </div>
+          <div style="font-size:12px;font-weight:600;margin:12px 0 8px" data-i18n="dgna_sds_ops">Operator ISSIs</div>
+          <div class="remote-add-row" style="display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap">
+            <input type="number" id="dgna-sds-issi-input" class="form-input" min="1" max="16777215" placeholder="e.g. 2144485" style="flex:1;min-width:160px" onkeydown="if(event.key==='Enter'){addDgnaSdsIssi();}">
+            <button class="btn" onclick="addDgnaSdsIssi()"><span class="btn-icon" data-icon="add"></span><span data-i18n="remote_issi_add">Add ISSI</span></button>
+          </div>
+          <div id="dgna-sds-issi-chips" class="remote-chips" style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"></div>
+          <div class="config-msg" id="dgna-sds-msg"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
           <div class="card-title" data-i18n="loopback_title">Loopback ISSI</div>
           <div class="card-actions">
             <button class="btn btn-primary" onclick="saveLoopback()"><span class="btn-icon" data-icon="save"></span><span data-i18n="save">Save</span></button>
@@ -8689,6 +8718,8 @@ const LANGS={
     remote_issis_empty:'None yet',remote_cmds_empty:'No commands yet',
     remote_cmds_title:'Commands (code → action)',remote_cmd_add:'Add command',remote_status_code:'Status code',remote_action:'Action',remote_cmd_del:'Remove',
     remote_empty_issi:'Add at least one authorized ISSI when enabled.',remote_invalid_code:'Enter a status code (0–65535).',
+    dgna_sds_title:'SDS DGNA',dgna_sds_help:'Radios send a text SDS to the control ISSI: GA assigns a talkgroup, GU unassigns it, G? lists groups. A radio may regroup itself. Operator ISSIs may regroup other radios or every radio on the cell (A or ALL). Example: GA 91 A. Changes apply instantly and persist in config.toml.',
+    dgna_sds_enabled:'Enable SDS DGNA',dgna_sds_issi:'Control ISSI',dgna_sds_ops:'Operator ISSIs',dgna_sds_saved:'Saved – active now.',
     wx_title:'WX Service (METAR / APRS)',wx_help:'Built-in weather service. Radios send an SDS to the service ISSI: "METAR <ICAO>" for a decoded airport report, "TAF <ICAO>" for a short forecast, or "APRSWX <CALL>" for the latest report of an APRS weather station. Example: "METAR EDDK". METAR and APRS can also send their data periodically to an ISSI or talkgroup.',
     wx_enabled:'Enable on-demand weather responder (METAR, TAF, APRS)',wx_service_issi:'Service ISSI',wx_periodic_enabled:'Enable periodic auto-broadcast',
     wx_periodic_icao:'Station ICAO',wx_periodic_dest:'Destination',wx_periodic_isgroup:'Destination is group',wx_periodic_isgroup_hint:'(GSSI instead of individual ISSI)',
@@ -9252,6 +9283,8 @@ const LANGS={
     cfg_sec_configuration:'Konfiguration',cfg_sec_access:'Zugriffskontrolle',cfg_sec_wx:'WX / METAR / APRS',whitelist_title:'ISSI-Whitelist',whitelist_add:'ISSI hinzufügen',whitelist_empty:'Liste leer — offenes Netz (jedes Funkgerät darf sich anmelden).',
     whitelist_help:'Teil des Zellen-Profils. Leer = offenes Netz. In einem Profil legt „Speichern“ die Liste in diesem Profil ab; in den Live-Einstellungen schreibt „Anwenden & Neustart“ nur die aktive Config.',
     whitelist_enforced:'AKTIV',whitelist_open:'OFFEN',whitelist_invalid:'Gültige ISSI eingeben (1–16777215).',
+    dgna_sds_title:'SDS-DGNA',dgna_sds_help:'Funkgeräte senden eine Text-SDS an die Steuer-ISSI: GA weist eine Gruppe zu, GU nimmt sie weg, G? listet die Gruppen. Ein Funkgerät darf sich selbst umgruppieren. Betreiber-ISSIs dürfen andere Geräte oder alle auf der Zelle umgruppieren (A oder ALL). Beispiel: GA 91 A. Änderungen gelten sofort und werden in config.toml gespeichert.',
+    dgna_sds_enabled:'SDS-DGNA einschalten',dgna_sds_issi:'Steuer-ISSI',dgna_sds_ops:'Betreiber-ISSIs',dgna_sds_saved:'Gespeichert – sofort aktiv.',
     wx_title:'WX-Dienst (METAR / APRS)',wx_help:'Integrierter Wetterdienst. Funkgeräte senden eine SDS an die Dienst-ISSI: "METAR <ICAO>" für einen dekodierten Flughafen-Bericht oder "APRSWX <RUFZEICHEN>" für den aktuellen Bericht einer APRS-Wetterstation. Beispiel: "METAR EDDK". Beide Quellen können ihre Daten auch periodisch an eine ISSI oder Gruppe senden.',
     wx_enabled:'Wetter-Abfragen beantworten (METAR, APRS)',wx_service_issi:'Dienst-ISSI',wx_periodic_enabled:'Periodisches Senden aktivieren',
     wx_periodic_icao:'Stations-ICAO',wx_periodic_dest:'Ziel',wx_periodic_isgroup:'Ziel ist Gruppe',wx_periodic_isgroup_hint:'(GSSI statt einzelner ISSI)',
@@ -10719,6 +10752,8 @@ const LANGS={
     remote_issis_empty:'Ninguno aún',remote_cmds_empty:'Sin comandos aún',
     remote_cmds_title:'Comandos (código → acción)',remote_cmd_add:'Añadir comando',remote_status_code:'Código de estado',remote_action:'Acción',remote_cmd_del:'Quitar',
     remote_empty_issi:'Añade al menos un ISSI autorizado si está activado.',remote_invalid_code:'Introduce un código de estado (0–65535).',
+    dgna_sds_title:'DGNA por SDS',dgna_sds_help:'Las radios envían un SDS de texto al ISSI de control: GA asigna un grupo, GU lo quita, G? lista los grupos. Una radio puede reagruparse a sí misma. Los ISSI operadores pueden reagrupar otras radios o todas las de la celda (A o ALL). Ejemplo: GA 91 A. Los cambios aplican al instante y se guardan en config.toml.',
+    dgna_sds_enabled:'Activar DGNA por SDS',dgna_sds_issi:'ISSI de control',dgna_sds_ops:'ISSIs operadores',dgna_sds_saved:'Guardado – activo ya.',
     wx_title:'Servicio WX (METAR / APRS)',wx_help:'Servicio meteorológico integrado. Las radios envían un SDS al ISSI del servicio: "METAR <ICAO>" para un informe de aeropuerto decodificado, "TAF <ICAO>" para un pronóstico breve, o "APRSWX <INDICATIVO>" para el último informe de una estación meteorológica APRS. Ejemplo: "METAR EDDK". METAR y APRS pueden enviar también sus datos periódicamente a un ISSI o grupo.',
     wx_enabled:'Responder consultas meteorológicas (METAR, TAF, APRS)',wx_service_issi:'ISSI del servicio',wx_periodic_enabled:'Activar envío periódico',
     wx_periodic_icao:'ICAO de estación',wx_periodic_dest:'Destino',wx_periodic_isgroup:'El destino es grupo',wx_periodic_isgroup_hint:'(GSSI en vez de ISSI individual)',
@@ -14055,7 +14090,7 @@ function showPage(name,el){
   if(name==='dapnet'){loadDapnet();loadDapnetLog();}
   if(name==='geoalarm'){loadGeoalarm();}
   if(name==='setup'){refreshSetupPage();}
-  if(name==='config'){loadConfig();loadVisualConfig();loadSdsCommands();loadWx();loadLoopback();loadWap();}
+  if(name==='config'){loadConfig();loadVisualConfig();loadSdsCommands();loadDgnaSds();loadWx();loadLoopback();loadWap();}
   if(name==='security'){loadSecurity();}
   if(name==='telegram'){loadTelegram();}
   if(name==='roaming'){loadRoaming();}
@@ -19839,6 +19874,55 @@ function updateAprsWxKeyUi(){
   document.getElementById('aprswx-apikey-clear').style.display=saved?'':'none';
   document.getElementById('aprswx-nokey').style.display=(saved||key.value.trim())?'none':'';
 }
+let dgnaSdsIssis=[];
+async function loadDgnaSds(){
+  try{
+    const r=await fetch('/api/dgna-sds');
+    if(!r.ok){setDgnaSdsMsg(t('conn_error'),false);return;}
+    const d=await r.json();
+    document.getElementById('dgna-sds-enabled').checked=!!d.enabled;
+    document.getElementById('dgna-sds-issi').value=d.service_issi||9996;
+    dgnaSdsIssis=(d.operator_issis||[]).slice().sort((a,b)=>a-b);
+    renderDgnaSdsIssis();
+  }catch{setDgnaSdsMsg(t('conn_error'),false);}
+}
+function renderDgnaSdsIssis(){
+  const box=document.getElementById('dgna-sds-issi-chips');
+  if(!box)return;
+  if(!dgnaSdsIssis.length){
+    box.innerHTML='<span class="cfg-empty">'+t('remote_issis_empty')+'</span>';
+    return;
+  }
+  box.innerHTML=dgnaSdsIssis.map(issi=>
+    '<span class="id-chip">'+issi+
+    '<span class="id-chip-x" onclick="removeDgnaSdsIssi('+issi+')">×</span></span>'
+  ).join('');
+}
+function addDgnaSdsIssi(){
+  const inp=document.getElementById('dgna-sds-issi-input');
+  const v=parseInt(inp.value);
+  if(!v||v<1||v>16777215){setDgnaSdsMsg(t('whitelist_invalid'),false);inp.focus();return;}
+  if(!dgnaSdsIssis.includes(v)){dgnaSdsIssis.push(v);dgnaSdsIssis.sort((a,b)=>a-b);renderDgnaSdsIssis();}
+  inp.value='';
+  inp.focus();
+}
+function removeDgnaSdsIssi(issi){
+  dgnaSdsIssis=dgnaSdsIssis.filter(x=>x!==issi);
+  renderDgnaSdsIssis();
+}
+async function saveDgnaSds(){
+  const body={
+    enabled:document.getElementById('dgna-sds-enabled').checked,
+    service_issi:parseInt(document.getElementById('dgna-sds-issi').value)||9996,
+    operator_issis:dgnaSdsIssis
+  };
+  try{
+    const r=await fetch('/api/dgna-sds',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+    if(!r.ok){setDgnaSdsMsg(t('save_fail')+': '+await r.text(),false);return;}
+    setDgnaSdsMsg(t('dgna_sds_saved'),true);loadDgnaSds();
+  }catch{setDgnaSdsMsg(t('conn_error'),false);}
+}
+function setDgnaSdsMsg(txt,ok){const el=document.getElementById('dgna-sds-msg');if(!el)return;el.textContent=txt;el.style.color=ok?'var(--accent)':'var(--danger)';setTimeout(()=>{if(el.textContent===txt)el.textContent='';},5000);}
 async function loadWx(){
   try{
     const [r,ra]=await Promise.all([fetch('/api/wx'),fetch('/api/aprs_wx',{cache:'no-store'})]);

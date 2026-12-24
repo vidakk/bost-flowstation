@@ -4888,6 +4888,33 @@ fn handle_connection(
         let _ = buf.read_exact(&mut body);
         let body_str = String::from_utf8_lossy(&body);
         serve_wx_post(buf.into_inner(), &shared_config, &config_path, body_str.as_ref());
+    } else if req_line.contains("GET /api/dgna-sds") {
+        let mut buf = BufReader::new(stream);
+        loop {
+            let mut line = String::new();
+            let _ = buf.read_line(&mut line);
+            if line == "\r\n" || line.is_empty() || line == "\n" {
+                break;
+            }
+        }
+        serve_dgna_sds_get(buf.into_inner(), &shared_config);
+    } else if req_line.contains("POST /api/dgna-sds") {
+        let mut buf = BufReader::new(stream);
+        let mut content_length = 0usize;
+        loop {
+            let mut line = String::new();
+            let _ = buf.read_line(&mut line);
+            if line == "\r\n" || line.is_empty() || line == "\n" {
+                break;
+            }
+            if let Some(v) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                content_length = v.trim().parse().unwrap_or(0);
+            }
+        }
+        let mut body = vec![0u8; content_length.min(64 * 1024)];
+        let _ = buf.read_exact(&mut body);
+        let body_str = String::from_utf8_lossy(&body);
+        serve_dgna_sds_post(buf.into_inner(), &shared_config, &config_path, body_str.as_ref());
     } else if req_line.contains("GET /api/sds-commands") {
         let mut buf = BufReader::new(stream);
         loop {
@@ -7587,6 +7614,72 @@ fn serve_aprs_wx_post(
         if ov.periodic_is_group { "GSSI " } else { "ISSI " },
         ov.periodic_dest,
         ov.periodic_interval_secs
+    );
+    http_response(stream, 200, "OK");
+}
+
+fn serve_dgna_sds_get(
+    mut stream: PrefixedConn,
+    shared_config: &Option<tetra_config::bluestation::SharedConfig>,
+) {
+    use crate::net_dashboard::dgna_sds;
+    let ov = match shared_config {
+        Some(cfg) => dgna_sds::from_cfg(&cfg.effective_dgna_sds()),
+        None => tetra_config::bluestation::DgnaSdsRuntimeOverride {
+            enabled: false,
+            service_issi: 9996,
+            operator_issis: Vec::new(),
+        },
+    };
+    let body = dgna_sds::override_to_json(&ov);
+    let header = format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    let _ = stream.write_all(header.as_bytes());
+    let _ = stream.write_all(body.as_bytes());
+}
+
+fn serve_dgna_sds_post(
+    stream: PrefixedConn,
+    shared_config: &Option<tetra_config::bluestation::SharedConfig>,
+    config_path: &str,
+    body: &str,
+) {
+    use crate::net_dashboard::dgna_sds;
+    let ov = match dgna_sds::parse_body(body) {
+        Ok(o) => o,
+        Err(e) => {
+            http_response(stream, 400, &format!("Invalid dgna-sds: {e}"));
+            return;
+        }
+    };
+    let Some(cfg) = shared_config else {
+        http_response(stream, 503, "Config not available");
+        return;
+    };
+    let loopback_issi = cfg.config().loopback.issi;
+    let wx_issi = cfg.effective_wx_service().service_issi;
+    if let Err(e) = dgna_sds::validate_issi(&ov, loopback_issi, wx_issi) {
+        http_response(stream, 400, &e);
+        return;
+    }
+    {
+        cfg.state_write().dgna_sds_override = Some(ov.clone());
+    }
+    for (_, cell_cfg) in crate::net_site::extra_cells() {
+        cell_cfg.state_write().dgna_sds_override = Some(ov.clone());
+    }
+    if let Err(e) = dgna_sds::write_to_toml(config_path, &ov) {
+        tracing::warn!("Dashboard: DGNA SDS applied at runtime but failed to persist to TOML: {}", e);
+        http_response(stream, 200, "Applied at runtime; failed to write config file (check permissions)");
+        return;
+    }
+    tracing::info!(
+        "Dashboard: DGNA SDS updated (enabled={}, issi={}, {} operator ISSI(s))",
+        ov.enabled,
+        ov.service_issi,
+        ov.operator_issis.len()
     );
     http_response(stream, 200, "OK");
 }

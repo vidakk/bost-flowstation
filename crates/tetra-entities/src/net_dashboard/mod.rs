@@ -16,6 +16,7 @@ pub mod roaming;
 pub mod rx_level;
 pub mod radioid;
 pub mod sdrs;
+pub mod dgna_sds;
 pub mod sds_commands;
 pub mod security;
 pub mod server;

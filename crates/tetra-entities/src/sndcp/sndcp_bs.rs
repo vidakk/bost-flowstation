@@ -250,7 +250,28 @@ impl Sndcp {
             health: health.to_string(),
             station_ip: crate::sys_telemetry::primary_ip().unwrap_or_default(),
             web_link: false,
+            services: self.wap_services(),
         }
+    }
+
+    fn wap_services(&self) -> Vec<wap_status::WapService> {
+        let mut services = Vec::new();
+        let dgna = self.config.effective_dgna_sds();
+        if dgna.enabled {
+            services.push(wap_status::WapService { issi: dgna.service_issi, label: "DGNA" });
+        }
+        let loopback = &self.config.config().loopback;
+        if loopback.enabled {
+            services.push(wap_status::WapService { issi: loopback.issi, label: "Parrot" });
+        }
+        let wx = self.config.effective_wx_service();
+        if wx.enabled {
+            services.push(wap_status::WapService { issi: wx.service_issi, label: "WX" });
+        }
+        if self.config.effective_sds_command_control().is_some() {
+            services.push(wap_status::WapService { issi: 9999, label: "U-STATUS" });
+        }
+        services
     }
 
     /// Format one radio-directory row for the WAP home card, e.g. `1001 -85 3s`,
