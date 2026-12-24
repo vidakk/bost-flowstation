@@ -1142,6 +1142,24 @@ voice_service = true
 # issi     = 9997          # 1–16777215
 # max_secs = 15            # 1–30; a longer over is cut and the start is what comes back
 
+###############################################################################
+
+# OPTIONAL: SDS DGNA. A radio sends a text SDS to service_issi:
+#   GA 91            assign talkgroup 91 to the sender
+#   GA 91 1001       assign 91 to ISSI 1001 (operator ISSI)
+#   GA 91 A          assign 91 to every radio on this cell (A or ALL)
+#   GU 91 / GU 91 A  unassign
+#   G?               list the sender's groups; G? 1001 lists another radio
+# A radio may regroup itself. Other radios, A/ALL, and G? of another ISSI need
+# the sender in operator_issis. Off until enabled. Default ISSI 9996.
+# service_issi must not be 9999, the loopback ISSI, or the WX service ISSI.
+# A full uniqueness check across every service ISSI is still to come.
+#
+# [dgna_sds]
+# enabled = true
+# service_issi = 9996
+# operator_issis = [1001]
+
 # OPTIONAL: Asterisk SIP/RTP bridge — parallel to Brew, not a replacement.
 # Private calls address an ISSI and stay on the radio path. Phone and PABX calls
 # carry the dialed digits and are sent here when enabled.

@@ -21,6 +21,7 @@ use super::sec_status::{CfgStatusDto, apply_status_patch};
 use super::sec_geoalarm::{CfgGeoalarmDto, apply_geoalarm_patch};
 use super::sec_health::{CfgHealthDto, apply_health_patch};
 use super::sec_lst_dispatch::{CfgLstDispatchDto, apply_lst_dispatch_patch};
+use super::sec_dgna_sds::{CfgDgnaSdsDto, apply_dgna_sds, dgna_sds_issi_conflict};
 use super::sec_loopback::{CfgLoopbackDto, apply_loopback};
 use super::sec_multi_network::{CfgMultiNetworkDto, apply_multi_network_patch};
 use super::sec_networks::{CfgNetwork, DEFAULT_NETWORK, parse_networks};
@@ -299,9 +300,15 @@ pub fn from_toml_str(toml_str: &str) -> Result<StackConfig, Box<dyn std::error::
         status: apply_status_patch(root.status.unwrap_or_default()),
         multi_network: apply_multi_network_patch(root.multi_network.unwrap_or_default()),
         loopback: apply_loopback(root.loopback.unwrap_or_default())?,
+        dgna_sds: apply_dgna_sds(root.dgna_sds.unwrap_or_default())?,
     };
     if cfg.loopback.enabled && cfg.wx_service.enabled && cfg.loopback.issi == cfg.wx_service.service_issi {
         return Err("[loopback] issi is the WX service ISSI; a real service keeps the call".into());
+    }
+    if cfg.dgna_sds.enabled {
+        if let Some(err) = dgna_sds_issi_conflict(cfg.dgna_sds.service_issi, cfg.loopback.issi, cfg.wx_service.service_issi) {
+            return Err(err.into());
+        }
     }
 
     if let Some(brew) = root.brew {
@@ -453,6 +460,7 @@ struct TomlConfigRoot {
     status: Option<CfgStatusDto>,
     multi_network: Option<CfgMultiNetworkDto>,
     loopback: Option<CfgLoopbackDto>,
+    dgna_sds: Option<CfgDgnaSdsDto>,
 
     #[serde(flatten)]
     extra: HashMap<String, Value>,
@@ -470,6 +478,37 @@ mod tests {
     fn example_config_parses() {
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../example_config/config.toml");
         from_file(path).unwrap_or_else(|e| panic!("example_config/config.toml must parse: {e}"));
+    }
+
+    #[test]
+    fn dgna_sds_refuses_a_colliding_issi_when_enabled() {
+        let base = r#"
+config_version = "0.6"
+stack_mode = "Bs"
+[phy_io]
+backend = "None"
+[net_info]
+mcc = 901
+mnc = 9999
+[cell_info]
+main_carrier = 1584
+freq_band = 4
+freq_offset = 0
+duplex_spacing = 4
+reverse_operation = false
+location_area = 1
+"#;
+        let err = from_toml_str(&format!(
+            "{base}\n[wx_service]\nenabled = true\nservice_issi = 9998\n[dgna_sds]\nenabled = true\nservice_issi = 9998\n"
+        ))
+        .unwrap_err();
+        assert!(err.to_string().contains("WX") || err.to_string().contains("9998"), "{err}");
+        let err = from_toml_str(&format!("{base}\n[dgna_sds]\nenabled = true\nservice_issi = 9997\n")).unwrap_err();
+        assert!(err.to_string().contains("loopback"), "{err}");
+        let err = from_toml_str(&format!("{base}\n[dgna_sds]\nenabled = true\nservice_issi = 9999\n")).unwrap_err();
+        assert!(err.to_string().contains("9999"), "{err}");
+        from_toml_str(&format!("{base}\n[dgna_sds]\nenabled = true\nservice_issi = 9996\n")).unwrap();
+        from_toml_str(&format!("{base}\n[dgna_sds]\nenabled = false\nservice_issi = 9998\n")).unwrap();
     }
 
     /// Gold-standard guard: every optional block documented (commented) in example_config must
@@ -668,6 +707,11 @@ dl_queue_degraded = 64
 dl_queue_critical = 192
 sds_queue_degraded = 32
 sds_queue_critical = 128
+
+[dgna_sds]
+enabled = true
+service_issi = 9996
+operator_issis = [1001]
 "#;
         let cfg = from_toml_str(toml).unwrap_or_else(|e| panic!("documented optional blocks must parse when uncommented: {e}"));
         assert!(cfg.recovery.enabled);
@@ -691,6 +735,9 @@ sds_queue_critical = 128
         assert_eq!(wap.address, [10, 0, 0, 1]);
         assert_eq!(wap.port, 9200);
         assert_eq!(wap.response_ttl, 32);
+        assert!(cfg.dgna_sds.enabled);
+        assert_eq!(cfg.dgna_sds.service_issi, 9996);
+        assert_eq!(cfg.dgna_sds.operator_issis, vec![1001]);
         assert_eq!(wap.max_request_payload_bytes, 1024);
         assert!(cfg.dapnet.rwth_core_enabled);
         assert_eq!(cfg.dapnet.callout_incident_base, 2);

@@ -6,8 +6,9 @@
 //!     -> Text -> Tiny size ladder and is served over a plain UDP datagram (no
 //!     WTP/WSP), budgeted to a single 576-octet N-PDU (548 bytes after IPv4+UDP).
 //!   * The **WSP browser** page: [`serve_wsp_path`] renders one WML card with the
-//!     radio count, uptime, station address and registered radios. Overflow
-//!     radios continue on `?s=` pages.
+//!     radio count, uptime, station address, registered radios and links to
+//!     enabled local services. Overflow radios continue on `?s=` pages. A
+//!     `?h=` link opens that service's help card.
 //!
 //! Operator-supplied text is escaped and length-limited by
 //! [`escape_xhtml_text_limited`] before it ever reaches the markup. The body is
@@ -59,6 +60,16 @@ pub struct WapStatusSnapshot {
     pub station_ip: String,
     /// Link the home card to the web proxy's start page.
     pub web_link: bool,
+    /// Enabled local services, shown as homepage links. Empty when none are on.
+    pub services: Vec<WapService>,
+}
+
+/// One enabled local service on the WAP homepage.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WapService {
+    pub issi: u32,
+    /// Short name after the ISSI, e.g. `DGNA`, `Parrot`, `WX`, `U-STATUS`.
+    pub label: &'static str,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -378,9 +389,24 @@ fn render_tiny(snap: &WapStatusSnapshot, max_bytes: usize) -> String {
 /// Serve a WSP browser GET: one WML home card, or a later `?s=` page when the
 /// radio list overflows.
 pub fn serve_wsp_path(path: &str, snap: &WapStatusSnapshot, max_bytes: usize) -> (u8, Vec<u8>) {
-    let page = parse_sector(path).unwrap_or(0);
     let budget = max_bytes.min(WSP_HOME_MAX);
+    if let Some(issi) = parse_help_issi(path) {
+        if let Some(svc) = snap.services.iter().find(|s| s.issi == issi) {
+            return (WSP_CT_WML, render_help(svc, budget).into_bytes());
+        }
+    }
+    let page = parse_sector(path).unwrap_or(0);
     (WSP_CT_WML, render_home(snap, page, budget).into_bytes())
+}
+
+fn parse_help_issi(path: &str) -> Option<u32> {
+    let q = path.split('?').nth(1)?;
+    for pair in q.split('&') {
+        if let Some(v) = pair.strip_prefix("h=") {
+            return v.parse::<u32>().ok();
+        }
+    }
+    None
 }
 
 /// Extract the `s=` sector query parameter, if present.
@@ -425,10 +451,11 @@ fn render_home(snap: &WapStatusSnapshot, page: usize, budget: usize) -> String {
     }
     let radios: Vec<String> = snap.radio_lines.iter().map(|l| escape_xhtml_text_limited(l, 40)).collect();
     let web = if snap.web_link { "<br/><a href=\"/web\">Web</a>" } else { "" };
+    let services = service_links(&snap.services);
 
     let frame = wml_card(&title, "").len();
     let nav_reserve = 64;
-    let avail = budget.saturating_sub(frame + web.len() + nav_reserve).max(24);
+    let avail = budget.saturating_sub(frame + web.len() + services.len() + nav_reserve).max(24);
     let header_body = header.join("<br/>");
 
     let mut groups: Vec<Vec<String>> = Vec::new();
@@ -456,12 +483,66 @@ fn render_home(snap: &WapStatusSnapshot, page: usize, budget: usize) -> String {
                 body.push_str("<br/>");
                 body.push_str(&radio);
             }
+            body.push_str(&services);
             body.push_str(web);
             body.push_str(&page_nav(n, count));
             wml_card(&title, &body)
         })
         .nth(index)
         .unwrap_or_else(|| wml_card(&title, &header_body))
+}
+
+fn service_links(services: &[WapService]) -> String {
+    let mut out = String::new();
+    for svc in services {
+        out.push_str("<br/><a href=\"?h=");
+        out.push_str(&svc.issi.to_string());
+        out.push_str("\">");
+        out.push_str(&svc.issi.to_string());
+        out.push(' ');
+        out.push_str(svc.label);
+        out.push_str("</a>");
+    }
+    out
+}
+
+fn render_help(svc: &WapService, budget: usize) -> String {
+    let title = format!("{} {}", svc.issi, svc.label);
+    let mut lines = match svc.label {
+        "DGNA" => vec![
+            format!("SDS to {}", svc.issi),
+            "GA 91 assign me".to_string(),
+            "GA 91 1001 assign 1001".to_string(),
+            "GA 91 A assign all".to_string(),
+            "GU 91 A unassign all".to_string(),
+            "G? my groups".to_string(),
+        ],
+        "Parrot" => vec![
+            format!("Call {}", svc.issi),
+            "Hear your audio back".to_string(),
+        ],
+        "WX" => vec![
+            format!("SDS to {}", svc.issi),
+            "METAR ICAO".to_string(),
+            "TAF ICAO".to_string(),
+            "WX place".to_string(),
+            "APRSWX call".to_string(),
+        ],
+        "U-STATUS" => vec![
+            format!("U-STATUS to {}", svc.issi),
+            "Station commands".to_string(),
+        ],
+        _ => vec![format!("ISSI {}", svc.issi)],
+    };
+    lines.push("<a href=\"/\">Back</a>".to_string());
+    let mut body = lines.join("<br/>");
+    let mut page = wml_card(&title, &body);
+    while page.len() > budget && lines.len() > 2 {
+        lines.remove(lines.len() - 2);
+        body = lines.join("<br/>");
+        page = wml_card(&title, &body);
+    }
+    page
 }
 
 #[cfg(test)]
@@ -483,6 +564,7 @@ mod tests {
             health: "OK".to_string(),
             station_ip: "192.168.1.58".to_string(),
             web_link: false,
+            services: Vec::new(),
         }
     }
 
@@ -641,5 +723,35 @@ mod tests {
         assert!(first.contains("Next") && next.contains("Prev"));
         assert!(last.contains("Prev") && !last.contains("Next"));
         assert_ne!(first, next);
+    }
+
+    #[test]
+    fn home_card_links_enabled_services() {
+        let mut snap = sample();
+        snap.services = vec![
+            WapService { issi: 9996, label: "DGNA" },
+            WapService { issi: 9998, label: "WX" },
+        ];
+        let s = String::from_utf8(serve_wsp_path("/", &snap, 541).1).unwrap();
+        assert!(s.len() <= WSP_HOME_MAX, "home card is {} bytes", s.len());
+        assert!(s.contains("2 on, up 1d02h"));
+        assert!(s.contains("<a href=\"?h=9996\">9996 DGNA</a>"));
+        assert!(s.contains("<a href=\"?h=9998\">9998 WX</a>"));
+        assert!(!s.contains("9997 Parrot"));
+    }
+
+    #[test]
+    fn dgna_help_card_lists_assign_examples_and_back() {
+        let mut snap = sample();
+        snap.services = vec![WapService { issi: 9996, label: "DGNA" }];
+        let s = String::from_utf8(serve_wsp_path("/?h=9996", &snap, 541).1).unwrap();
+        assert!(s.len() <= WSP_HOME_MAX, "help card is {} bytes", s.len());
+        assert!(s.contains("SDS to 9996"));
+        assert!(s.contains("GA 91 assign me"));
+        assert!(s.contains("GA 91 1001 assign 1001"));
+        assert!(s.contains("GA 91 A assign all"));
+        assert!(s.contains("GU 91 A unassign all"));
+        assert!(s.contains("G? my groups"));
+        assert!(s.contains("<a href=\"/\">Back</a>"));
     }
 }

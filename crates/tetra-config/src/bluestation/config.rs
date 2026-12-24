@@ -4,7 +4,7 @@ use tetra_core::CellId;
 use tetra_core::freqs::FreqInfo;
 
 use crate::bluestation::{
-    CfgAprsWx, CfgAsterisk, CfgCellInfo, CfgControl, CfgDapnet, CfgEmergency, CfgExtraCell, CfgGeoalarm, CfgHealth, CfgLoopback, CfgMultiNetwork, CfgNetInfo, CfgPhyIo, CfgRecovery,
+    CfgAprsWx, CfgAsterisk, CfgCellInfo, CfgControl, CfgDapnet, CfgDgnaSds, CfgEmergency, CfgExtraCell, CfgGeoalarm, CfgHealth, CfgLoopback, CfgMultiNetwork, CfgNetInfo, CfgPhyIo, CfgRecovery,
     CfgSecurity, CfgSnomNotify, CfgSoapySdr, CfgStatus, CfgTpg2200Action, CfgWxService, PhyBackend, StackState, rxlev_access_min_code,
 };
 
@@ -193,6 +193,9 @@ pub struct StackConfig {
     /// Loopback ISSI: a simplex private call to this identity is recorded and played back
     /// on the station. Default off.
     pub loopback: CfgLoopback,
+
+    /// SDS group control (`GA` / `GU` / `G?`). Default off, ISSI 9996.
+    pub dgna_sds: CfgDgnaSds,
 }
 
 /// "Cell re-selection types supported" advertised for sibling cells, table 18.22: forward
@@ -1018,6 +1021,21 @@ impl SharedConfig {
                 periodic_is_group: o.periodic_is_group,
                 periodic_icao: o.periodic_icao.clone(),
                 periodic_interval_secs: o.periodic_interval_secs,
+            }
+        } else {
+            base
+        }
+    }
+
+    /// Effective SDS DGNA control settings: the dashboard runtime override if present,
+    /// otherwise `[dgna_sds]`.
+    pub fn effective_dgna_sds(&self) -> crate::bluestation::CfgDgnaSds {
+        let base = self.config().dgna_sds.clone();
+        if let Some(o) = self.state_read().dgna_sds_override.as_ref() {
+            crate::bluestation::CfgDgnaSds {
+                enabled: o.enabled,
+                service_issi: o.service_issi,
+                operator_issis: o.operator_issis.clone(),
             }
         } else {
             base
