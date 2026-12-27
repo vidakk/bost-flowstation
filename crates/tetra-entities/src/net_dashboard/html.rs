@@ -1225,6 +1225,21 @@ input[type="radio"]{accent-color:var(--accent);}
    put text/controls straight in the body, so give those real breathing room —
    except the full-bleed code editor, which stays edge-to-edge. */
 #page-telegram .card-body,
+#page-packetdata .info-key{min-width:270px;}
+#page-packetdata .info-val{word-break:normal;overflow-wrap:anywhere;}
+#page-packetdata .help-text{padding:12px 18px;margin:0;}
+@media(max-width:700px){#page-packetdata .stat-grid{grid-template-columns:1fr 1fr;}}
+#page-packetdata.one-cell .pd-cell{display:none;}
+#page-packetdata .pd-choices label{display:flex;align-items:center;gap:12px;padding:12px 18px;cursor:pointer;}
+#page-packetdata .pd-choices label + label{border-top:1px solid var(--border);}
+#page-packetdata .pd-choices label:has(:disabled){cursor:default;color:var(--text3);}
+#page-packetdata .pd-choices input{flex:none;width:18px;height:18px;margin:0;}
+#page-packetdata .pd-host{color:var(--text3);overflow-wrap:anywhere;}
+#page-packetdata .pd-url[hidden]{display:none;}
+#page-packetdata .pd-url{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;padding:12px 18px 0;}
+#page-packetdata .pd-url label{flex:0 1 252px;}
+#page-packetdata .pd-url input{flex:1 1 260px;min-width:0;}
+#page-packetdata #pd-page-msg:not(:empty){padding:0 18px 12px;}
 #page-config .card-body,
 #page-setup .card-body,
 #page-geoalarm .card-body,
@@ -4350,6 +4365,10 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
       <span class="nav-icon" data-icon="rf"></span>
       <span class="nav-label" data-i18n="sdrs">CELLS</span>
     </div>
+    <div class="nav-item" onclick="showPage('packetdata',this)" id="nav-packetdata">
+      <span class="nav-icon" data-icon="packetdata"></span>
+      <span class="nav-label" data-i18n="packetdata">WAP/Packet data</span>
+    </div>
     <div class="nav-item" onclick="showPage('config',this)" id="nav-config">
       <span class="nav-icon" data-icon="config"></span>
       <span class="nav-label" data-i18n="config">CONFIG</span>
@@ -6546,22 +6565,6 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
           <div class="config-msg" id="loopback-msg"></div>
         </div>
       </div>
-      <div class="card">
-        <div class="card-head">
-          <div class="card-title" data-i18n="wap_title">WAP addresses</div>
-          <div class="card-actions">
-            <button class="btn btn-primary" onclick="saveWap()"><span class="btn-icon" data-icon="save"></span><span data-i18n="save">Save</span></button>
-          </div>
-        </div>
-        <div class="card-body">
-          <div style="color:var(--muted);font-size:12px;margin-bottom:12px" data-i18n="wap_help">The station address, and the range lent to radios that ask for a dynamic address. The same radio keeps its address until it disconnects or the standby timer runs out.</div>
-          <label class="sw-row"><span data-i18n="ast_enable">Enable</span><span class="sw"><input type="checkbox" id="wap-enabled"><i></i></span></label>
-          <div class="field"><span class="field-label" data-i18n="wap_address">Station address</span><span class="field-control"><input id="wap-address" class="form-input" style="width:160px"></span></div>
-          <div class="field"><span class="field-label" data-i18n="wap_pool_start">First address</span><span class="field-control"><input id="wap-pool-start" class="form-input" style="width:160px"></span></div>
-          <div class="field"><span class="field-label" data-i18n="wap_pool_size">Pool size</span><span class="field-control"><input id="wap-pool-size" class="form-input" type="number" min="1" max="64" style="width:100px"></span></div>
-          <div class="config-msg" id="wap-msg"></div>
-        </div>
-      </div>
 
       <div class="section-label" data-i18n="cfg_sec_advanced">Advanced</div>
       <details class="cfg-adv-details" id="cfg-adv-details">
@@ -6677,6 +6680,114 @@ label.cp-chk{display:flex;flex-direction:row;align-items:center;gap:8px;font-siz
         </div></div>
       </div>
       <div class="modal-overlay" id="cp-modal" onclick="if(event.target===this)cpCloseEdit()"></div>
+    </div>
+
+    <div class="page" id="page-packetdata">
+      <div class="section-label" data-i18n="packetdata">WAP/Packet data</div>
+      <div class="config-msg" id="pd-msg"></div>
+      <div class="stat-grid">
+        <div class="stat-card is-idle" id="pd-tile-service">
+          <div class="stat-label" data-i18n="pd_service">WAP gateway</div>
+          <div class="stat-value is-text" id="pd-service">—</div>
+          <div class="stat-sub" id="pd-service-sub">—</div>
+        </div>
+        <div class="stat-card blue" id="pd-tile-channel">
+          <div class="stat-label" data-i18n="pd_channel">Packet channel</div>
+          <div class="stat-value" id="pd-channel">—</div>
+          <div class="stat-sub" id="pd-channel-sub">—</div>
+        </div>
+        <div class="stat-card blue" id="pd-tile-links">
+          <div class="stat-label" data-i18n="pd_links">Advanced links</div>
+          <div class="stat-value" id="pd-links">—</div>
+          <div class="stat-sub" id="pd-links-sub" data-i18n="pd_links_sub">Radios with an open link</div>
+        </div>
+        <div class="stat-card" id="pd-tile-answers">
+          <div class="stat-label" data-i18n="pd_answers">WAP answers</div>
+          <div class="stat-value" id="pd-answers">—</div>
+          <div class="stat-sub" id="pd-answers-sub" data-i18n="pd_answers_sub">Since the station started</div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title" data-i18n="pd_service">WAP gateway</div>
+          <label class="mn-switch" title="WAP gateway on / off" data-i18n-title="pd_switch_title"><input type="checkbox" id="pd-enabled" role="switch" aria-label="WAP gateway" data-i18n-aria-label="pd_service" onchange="pdToggle(this)"><span class="mn-slider"></span><span id="pd-enabled-state">—</span></label>
+        </div>
+        <div class="card-body">
+          <div class="help-text" data-i18n="pd_switch_help">Radios with a WAP browser open pages over packet data. The switch works at once, the station does not restart.</div>
+          <div class="config-msg" id="pd-switch-msg" role="status"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title" data-i18n="pd_page">Page on the radio</div>
+          <div class="card-actions"><button class="btn btn-primary" id="pd-page-save" onclick="pdSavePage()"><span class="btn-icon" data-icon="save"></span><span data-i18n="save">Save</span></button></div>
+        </div>
+        <div class="card-body">
+          <div class="pd-choices" role="radiogroup" aria-label="Page on the radio" data-i18n-aria-label="pd_page">
+            <label><input type="radio" name="pd-source" value="station" onchange="pdPageEdited()" checked><span data-i18n="pd_station">Status page of the station</span></label>
+            <label><input type="radio" name="pd-source" value="brew" onchange="pdPageEdited()"><span><span data-i18n="pd_brew">Brew server</span> <span class="pd-host" id="pd-brew-host"></span></span></label>
+            <label><input type="radio" name="pd-source" value="custom" onchange="pdPageEdited()"><span data-i18n="pd_custom">Custom URL</span></label>
+          </div>
+          <div class="pd-url" id="pd-url-row">
+            <label for="pd-url" data-i18n="pd_url">Address of the web page</label>
+            <input type="url" id="pd-url" class="form-input" maxlength="300" placeholder="https://example.org/" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="pdPageEdited()">
+          </div>
+          <div class="help-text" id="pd-page-help"></div>
+          <div class="info-grid"><div class="info-row"><div class="info-key" data-i18n="pd_loaded">Last loaded</div><div class="info-val" id="pd-loaded">—</div></div></div>
+          <div class="config-msg" id="pd-page-msg" role="status"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head">
+          <div class="card-title" data-i18n="pd_open">Web addresses typed on the radio</div>
+          <label class="mn-switch" title="Web addresses from the radio on / off" data-i18n-title="pd_open_title"><input type="checkbox" id="pd-open" role="switch" aria-label="Web addresses typed on the radio" data-i18n-aria-label="pd_open" onchange="pdToggleOpen(this)"><span class="mn-slider"></span><span id="pd-open-state">—</span></label>
+        </div>
+        <div class="card-body">
+          <div class="help-text" data-i18n="pd_open_help">With the switch on, a radio can open any web page of the internet: in its browser, choose the entry for going to an address and type it in. The station loads the page over its own internet connection and passes on text, links and forms. Links on a web page then lead to other web sites as well, for example the results of a search. Addresses in your own network stay out of reach. The page chosen above stays the start page. The switch works at once.</div>
+          <div class="config-msg" id="pd-open-msg" role="status"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="card-title" data-i18n="pd_radios">Radios with packet data</div></div>
+        <div class="card-body">
+          <div class="table-wrap">
+            <table class="table-stack">
+              <thead><tr>
+                <th data-i18n="pd_th_radio">Radio</th>
+                <th data-i18n="pd_th_cell" class="pd-cell">Cell</th>
+                <th data-i18n="pd_th_ip">IP address</th>
+                <th data-i18n="pd_th_state">State</th>
+                <th data-i18n="pd_th_data">From / to radio</th>
+                <th data-i18n="pd_th_active">Last active</th>
+              </tr></thead>
+              <tbody id="pd-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="card-title" data-i18n="pd_transfer">Transfer</div></div>
+        <div class="card-body">
+          <div class="info-grid">
+            <div class="info-row"><div class="info-key" data-i18n="pd_last">Last transfer to a radio</div><div class="info-val" id="pd-last">—</div></div>
+            <div class="info-row"><div class="info-key" data-i18n="pd_messages">Messages</div><div class="info-val" id="pd-messages">—</div></div>
+            <div class="info-row"><div class="info-key" data-i18n="pd_segments">Segments</div><div class="info-val" id="pd-segments">—</div></div>
+            <div class="info-row"><div class="info-key" data-i18n="pd_fcs">Checksum errors</div><div class="info-val" id="pd-fcs">—</div></div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><div class="card-title" data-i18n="pd_setup">Settings in the radio</div></div>
+        <div class="card-body">
+          <div class="help-text" id="pd-help"></div>
+          <div class="info-grid" id="pd-setup">
+            <div class="info-row"><div class="info-key" data-i18n="pd_address">WAP gateway address</div><div class="info-val" id="pd-address">—</div></div>
+            <div class="info-row"><div class="info-key" data-i18n="pd_port">Port</div><div class="info-val" id="pd-port">—</div></div>
+            <div class="info-row"><div class="info-key" data-i18n="pd_home">Home page</div><div class="info-val" id="pd-home">—</div></div>
+            <div class="info-row"><div class="info-key" data-i18n="pd_login">User name and password</div><div class="info-val" id="pd-login" data-i18n="pd_login_val">Any, the station accepts all</div></div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div class="page" id="page-roaming">
@@ -8091,6 +8202,7 @@ const ICONS = {
   health:'<path d="M3 12h3l2-5 3 10 2.5-7 1.5 2h6"/>',
   // nav — integrations / system
   security:'<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1"/>',
+  packetdata:'<path d="M8 19V5M4.5 8.5 8 5l3.5 3.5M16 5v14M12.5 15.5 16 19l3.5-3.5"/>',
   config:'<circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.5M12 19v2.5M4.2 4.2l1.8 1.8M18 18l1.8 1.8M2.5 12H5M19 12h2.5M4.2 19.8 6 18M18 6l1.8-1.8"/>',
   telegram:'<path d="M20 4 3.5 11.2l6 2.1M20 4l-2.8 14-7-3.6M20 4 9.6 13.6M9.6 13.6V18l2.6-2.6"/>',
   wifi:'<path d="M4.5 9a11 11 0 0 1 15 0M7.5 12.5a6.5 6.5 0 0 1 9 0"/><circle cx="12" cy="16.5" r="1.2" fill="currentColor" stroke="none"/>',
@@ -8648,6 +8760,57 @@ const LANGS={
     loopback_issi:'ISSI',loopback_secs:'Max seconds',
     wap_title:'WAP addresses',wap_help:'The station address, and the range lent to radios that ask for a dynamic address. The same radio keeps its address until it disconnects or the standby timer runs out.',
     wap_address:'Station address',wap_pool_start:'First address',wap_pool_size:'Pool size',
+    packetdata:'WAP/Packet data',
+    pd_page:'Page on the radio',
+    pd_station:'Status page of the station',
+    pd_brew:'Brew server',
+    pd_brew_none:'no login set up',
+    pd_custom:'Custom URL',
+    pd_station_help:'Every radio sees the short status page of this station.',
+    pd_brew_help:'The station fetches the pages from the Brew server it is logged in to and tells it which radio is asking. Menu, own pages and rights are set there under Integrations, WAP. The address in the radio stays the same. The status page stays available under /status.wml.',
+    pd_url:'Address of the web page',
+    pd_page_help:'The station loads the page over its own internet connection and passes on text and links, in small parts. The address in the radio stays the same. Radios reach only this web site, no pictures, scripts or logins. The status page stays available under /status.wml.',
+    pd_loaded:'Last loaded',
+    pd_url_bad:'This is not a usable web address. It begins with http:// or https:// and has no user name in it.',
+    pd_url_missing:'Enter the address of the web page.',
+    pd_page_saved:'Saved. It applies from the next request on.',
+    pd_open:'Web addresses typed on the radio',
+    pd_open_title:'Web addresses from the radio on / off',
+    pd_open_help:'With the switch on, a radio can open any web page of the internet: in its browser, choose the entry for going to an address and type it in. The station loads the page over its own internet connection and passes on text, links and forms. Links on a web page then lead to other web sites as well, for example the results of a search. Addresses in your own network stay out of reach. The page chosen above stays the start page. The switch works at once.',
+    pd_open_on:'Radios may now open web addresses.',
+    pd_open_off:'Radios open only the page chosen above again.',
+    pd_service:'WAP gateway',
+    pd_channel:'Packet channel',
+    pd_channel_sub:'Radios on timeslot {ts}',
+    pd_links:'Advanced links',
+    pd_links_sub:'Radios with an open link',
+    pd_answers:'WAP answers',
+    pd_answers_sub:'Since the station started',
+    pd_on:'On',
+    pd_off:'Off',
+    pd_radios:'Radios with packet data',
+    pd_none:'No radio has used packet data since the station started.',
+    pd_th_radio:'Radio',
+    pd_th_cell:'Cell',
+    pd_th_ip:'IP address',
+    pd_th_state:'State',
+    pd_th_data:'From / to radio',
+    pd_th_active:'Last active',
+    pd_ready:'On the packet channel',
+    pd_standby:'Standby',
+    pd_idle:'Signed off',
+    pd_ago:'{v} ago',
+    pd_transfer:'Transfer',
+    pd_last:'Last transfer to a radio',
+    pd_last_val:'{bytes} in {s} s ({rate} kbit/s), ISSI {issi}, {ago}',
+    pd_messages:'Messages',
+    pd_messages_val:'{rx} received, {ok} delivered, {fail} failed',
+    pd_segments:'Segments',
+    pd_segments_val:'{rx} received ({rx2} repeated), {tx} sent ({tx2} repeated)',
+    pd_fcs:'Checksum errors',
+    pd_setup:'Settings in the radio',
+    pd_address:'WAP gateway address',
+    pd_port:'Port',
     dapnet_title:'DAPNET',dapnet_log:'DAPNET Log',dapnet_routing:'Routing',dapnet_send:'Send DAPNET Message',dapnet_saved:'✓ Saved',
     terminals:'Radios',registered:'registered',
     active_calls:'Active Calls',circuits:'circuits in use',
@@ -9182,6 +9345,69 @@ const LANGS={
     wap_title:'WAP-Adressen',wap_help:'Die Adresse der Station und der Bereich, der an Funkgeräte verliehen wird, die eine dynamische Adresse anfordern. Dasselbe Funkgerät behält seine Adresse, bis es auflegt oder der Bereitschafts-Timer abläuft.',
     wap_address:'Adresse der Station',wap_pool_start:'Erste Adresse',wap_pool_size:'Größe des Bereichs',
     confirm_clear_last_heard:'Die Liste „Zuletzt gehört“ leeren? Sie wird auch von der Platte gelöscht.',
+    packetdata:'WAP/Paketdaten',
+    pd_page:'Seite am Funkgerät',
+    pd_station:'Statusseite der Station',
+    pd_brew:'Brew-Server',
+    pd_brew_none:'keine Anmeldung eingerichtet',
+    pd_custom:'Custom URL',
+    pd_station_help:'Jedes Funkgerät sieht die kurze Statusseite dieser Station.',
+    pd_brew_help:'Die Station holt die Seiten von dem Brew-Server, an dem sie angemeldet ist, und sagt ihm, welches Funkgerät fragt. Menü, eigene Seiten und Rechte stellt man dort unter Integrations, WAP ein. Die Adresse im Funkgerät bleibt gleich. Die Statusseite bleibt unter /status.wml verfügbar.',
+    pd_url:'Adresse der Webseite',
+    pd_page_help:'Die Station holt die Seite über ihre eigene Internetverbindung und gibt Text und Links in kleinen Teilen weiter. Die Adresse im Funkgerät bleibt gleich. Erreichbar ist nur diese Website, ohne Bilder, Skripte und Anmeldungen. Die Statusseite bleibt unter /status.wml verfügbar.',
+    pd_loaded:'Zuletzt geladen',
+    pd_url_bad:'Das ist keine brauchbare Webadresse. Sie beginnt mit http:// oder https:// und enthält keinen Benutzernamen.',
+    pd_url_missing:'Bitte die Adresse der Webseite eintragen.',
+    pd_page_saved:'Gespeichert. Gilt ab der nächsten Anfrage.',
+    pd_open:'Am Funkgerät eingetippte Webadressen',
+    pd_open_title:'Webadressen vom Funkgerät ein / aus',
+    pd_open_help:'Ist der Schalter ein, kann ein Funkgerät jede Webseite im Internet öffnen: im Browser den Punkt zum Aufrufen einer Adresse wählen und sie eintippen. Die Station holt die Seite über ihre eigene Internetverbindung und gibt Text, Links und Formulare weiter. Links auf einer Webseite führen dann auch zu anderen Webseiten, zum Beispiel die Treffer einer Suche. Adressen im eigenen Netz bleiben unerreichbar. Die oben gewählte Seite bleibt die Startseite. Der Schalter gilt sofort.',
+    pd_open_on:'Funkgeräte dürfen jetzt Webadressen öffnen.',
+    pd_open_off:'Funkgeräte öffnen wieder nur die oben gewählte Seite.',
+    pd_service:'WAP-Gateway',
+    pd_channel:'Paketdatenkanal',
+    pd_channel_sub:'Funkgeräte auf Zeitschlitz {ts}',
+    pd_links:'Advanced Links',
+    pd_links_sub:'Funkgeräte mit offenem Link',
+    pd_answers:'WAP-Antworten',
+    pd_answers_sub:'Seit dem Start der Station',
+    pd_on:'Ein',
+    pd_off:'Aus',
+    pd_radios:'Funkgeräte mit Paketdaten',
+    pd_none:'Seit dem Start der Station hat noch kein Funkgerät Paketdaten genutzt.',
+    pd_th_radio:'Funkgerät',
+    pd_th_cell:'Zelle',
+    pd_th_ip:'IP-Adresse',
+    pd_th_state:'Status',
+    pd_th_data:'Vom / zum Gerät',
+    pd_th_active:'Zuletzt aktiv',
+    pd_ready:'Auf dem Paketdatenkanal',
+    pd_standby:'Bereitschaft',
+    pd_idle:'Abgemeldet',
+    pd_ago:'vor {v}',
+    pd_transfer:'Übertragung',
+    pd_last:'Letzte Übertragung zum Gerät',
+    pd_last_val:'{bytes} in {s} s ({rate} kbit/s), ISSI {issi}, {ago}',
+    pd_messages:'Nachrichten',
+    pd_messages_val:'{rx} empfangen, {ok} zugestellt, {fail} fehlgeschlagen',
+    pd_segments:'Segmente',
+    pd_segments_val:'{rx} empfangen ({rx2} wiederholt), {tx} gesendet ({tx2} wiederholt)',
+    pd_fcs:'Prüfsummenfehler',
+    pd_setup:'Einstellungen im Funkgerät',
+    pd_address:'Adresse des WAP-Gateways',
+    pd_port:'Port',
+    pd_home:'Startseite',
+    pd_login:'Benutzername und Passwort',
+    pd_login_val:'Beliebig, die Station nimmt alle an',
+    pd_setup_help:'Die Adresse gibt es nur über Funk, sie ist nicht die LAN-Adresse der Station.',
+    pd_off_help:'Paketdaten sind ausgeschaltet. Oben auf dieser Seite das WAP-Gateway einschalten.',
+    pd_switch_title:'WAP-Gateway ein / aus',
+    pd_switch_help:'Funkgeräte mit WAP-Browser öffnen Seiten über Paketdaten. Der Schalter gilt sofort, die Station startet nicht neu.',
+    pd_config_error:'In der Config ist ein Fehler. Zuerst auf der Seite Config beheben:',
+    pd_switched_on:'Das WAP-Gateway ist ein.',
+    pd_switched_off:'Das WAP-Gateway ist aus.',
+    pd_switch_restart:'Gespeichert. In der Config stehen noch andere Änderungen, die einen Neustart brauchen: Station neu starten.',
+    pd_failed:'Paketdaten-Status nicht verfügbar',
     rssi_history_open:'RSSI-Verlauf',
     rssi_history_title:'RSSI-Verlauf · ISSI {issi}',
     rssi_history_empty:'Für dieses Funkgerät gibt es noch keinen RSSI-Verlauf. Pro Minute, in der es gehört wird, bleibt eine Probe, 24 Stunden lang.',
@@ -10541,6 +10767,57 @@ const LANGS={
     ast_saved:'Guardado.',
     loopback_title:'ISSI de retorno',loopback_help:'Una llamada privada simplex a este ISSI se graba y se reproduce en el mismo canal. No sale de la estación.',
     loopback_issi:'ISSI',loopback_secs:'Segundos máximos',
+    packetdata:'WAP/Datos por paquetes',
+    pd_page:'Página en el terminal',
+    pd_station:'Página de estado de la estación',
+    pd_brew:'Servidor Brew',
+    pd_brew_none:'sin acceso configurado',
+    pd_custom:'URL propia',
+    pd_station_help:'Todos los terminales ven la breve página de estado de esta estación.',
+    pd_brew_help:'La estación carga las páginas del servidor Brew en el que ha iniciado sesión y le indica qué terminal pregunta. El menú, las páginas propias y los permisos se configuran allí en Integrations, WAP. La dirección en el terminal no cambia. La página de estado sigue disponible en /status.wml.',
+    pd_url:'Dirección de la página web',
+    pd_page_help:'La estación carga la página por su propia conexión a internet y entrega texto y enlaces en partes pequeñas. La dirección en el terminal no cambia. Solo se llega a este sitio web, sin imágenes, scripts ni inicios de sesión. La página de estado sigue disponible en /status.wml.',
+    pd_loaded:'Última carga',
+    pd_url_bad:'No es una dirección web válida. Empieza por http:// o https:// y no contiene nombre de usuario.',
+    pd_url_missing:'Introduzca la dirección de la página web.',
+    pd_page_saved:'Guardado. Vale desde la próxima petición.',
+    pd_open:'Direcciones web escritas en el terminal',
+    pd_open_title:'Direcciones web desde el terminal: activar / desactivar',
+    pd_open_help:'Con el interruptor activo, un terminal puede abrir cualquier página web de internet: en su navegador, elija la opción para ir a una dirección y escríbala. La estación carga la página por su propia conexión a internet y entrega texto, enlaces y formularios. Los enlaces de una página web llevan entonces también a otros sitios web, por ejemplo los resultados de una búsqueda. Las direcciones de su propia red quedan fuera de alcance. La página elegida arriba sigue siendo la de inicio. El interruptor actúa al momento.',
+    pd_open_on:'Los terminales ya pueden abrir direcciones web.',
+    pd_open_off:'Los terminales vuelven a abrir solo la página elegida arriba.',
+    pd_service:'Pasarela WAP',
+    pd_channel:'Canal de paquetes',
+    pd_channel_sub:'Radios en la ranura {ts}',
+    pd_links:'Enlaces avanzados',
+    pd_links_sub:'Radios con enlace abierto',
+    pd_answers:'Respuestas WAP',
+    pd_answers_sub:'Desde el arranque de la estación',
+    pd_on:'Activo',
+    pd_off:'Apagado',
+    pd_radios:'Radios con datos por paquetes',
+    pd_none:'Ninguna radio ha usado datos por paquetes desde el arranque de la estación.',
+    pd_th_radio:'Radio',
+    pd_th_cell:'Celda',
+    pd_th_ip:'Dirección IP',
+    pd_th_state:'Estado',
+    pd_th_data:'De / a la radio',
+    pd_th_active:'Última actividad',
+    pd_ready:'En el canal de paquetes',
+    pd_standby:'En espera',
+    pd_idle:'Desconectada',
+    pd_ago:'hace {v}',
+    pd_transfer:'Transferencia',
+    pd_last:'Última transferencia a una radio',
+    pd_last_val:'{bytes} en {s} s ({rate} kbit/s), ISSI {issi}, {ago}',
+    pd_messages:'Mensajes',
+    pd_messages_val:'{rx} recibidos, {ok} entregados, {fail} fallidos',
+    pd_segments:'Segmentos',
+    pd_segments_val:'{rx} recibidos ({rx2} repetidos), {tx} enviados ({tx2} repetidos)',
+    pd_fcs:'Errores de suma de control',
+    pd_setup:'Ajustes en la radio',
+    pd_address:'Dirección de la pasarela WAP',
+    pd_port:'Puerto',
     wap_title:'Direcciones WAP',wap_help:'La dirección de la estación y el rango que se presta a las radios que piden una dirección dinámica. La misma radio conserva la suya hasta que cuelga o vence el temporizador de espera.',
     wap_address:'Dirección de la estación',wap_pool_start:'Primera dirección',wap_pool_size:'Tamaño del rango',
     cfg_not_loaded:'La configuración no se cargó desde la estación, así que no se guarda nada. Abre de nuevo la página Config.',cfg_changed_elsewhere:'La configuración cambió en la estación desde que esta página la cargó. No se guardó nada.',cfg_changed_redo:'El formulario muestra ahora la configuración actual: haz tu cambio de nuevo.',cfg_changed_title:'La configuración cambió en otro sitio',cfg_changed_reload_raw:'El archivo de configuración cambió en la estación desde que este editor lo cargó (formulario, otra página o pestaña, Fleet Control). Tu texto no se guardó.\n¿Cargar el archivo actual? Se pierden tus cambios en este editor; cópialos antes si los necesitas.',cfg_changed_reload:'Cargar el archivo actual',cfg_reloaded:'Configuración actual cargada',
@@ -14063,7 +14340,7 @@ function closeMobileSidebar(){
 }
 
 // ── Page navigation ───────────────────────────────────────────────────────
-const PAGE_TITLES={stations:'stations',dgna:'dgna',calls:'calls',lastheard:'lastheard',log:'log',sdslog:'sdslog',rf:'rf',health:'health',asterisk:'asterisk',dapnet:'dapnet',echolink:'echolink',meshcom:'meshcom',geoalarm:'geoalarm',telegram:'telegram',lst_dispatch:'lst_dispatch',setup:'setup',config:'config',roaming:'roaming',sdrs:'sdrs',system:'system',network:'network'};
+const PAGE_TITLES={stations:'stations',dgna:'dgna',calls:'calls',lastheard:'lastheard',log:'log',sdslog:'sdslog',rf:'rf',health:'health',asterisk:'asterisk',dapnet:'dapnet',echolink:'echolink',meshcom:'meshcom',geoalarm:'geoalarm',telegram:'telegram',lst_dispatch:'lst_dispatch',setup:'setup',config:'config',roaming:'roaming',packetdata:'packetdata',sdrs:'sdrs',system:'system',network:'network'};
 function showPage(name,el){
   document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n=>n.classList.remove('active'));
@@ -14090,7 +14367,8 @@ function showPage(name,el){
   if(name==='dapnet'){loadDapnet();loadDapnetLog();}
   if(name==='geoalarm'){loadGeoalarm();}
   if(name==='setup'){refreshSetupPage();}
-  if(name==='config'){loadConfig();loadVisualConfig();loadSdsCommands();loadDgnaSds();loadWx();loadLoopback();loadWap();}
+  if(name==='config'){loadConfig();loadVisualConfig();loadSdsCommands();loadDgnaSds();loadWx();loadLoopback();}
+  if(name==='packetdata'){loadPacketData();}
   if(name==='security'){loadSecurity();}
   if(name==='telegram'){loadTelegram();}
   if(name==='roaming'){loadRoaming();}
@@ -18439,6 +18717,135 @@ async function saveLoopback(){
     if(msg)msg.textContent=(j.restart&&j.restart.length)?t('ast_restart_needed'):t('ast_saved');
     await loadConfig();await loadVisualConfig();
   }catch(e){if(msg)msg.textContent=t('conn_error');}
+}
+async function loadPacketData(){
+  clearTimeout(pdTimer);
+  const page=document.getElementById('page-packetdata');
+  if(!page.classList.contains('active'))return;
+  if(!document.hidden){
+    const msg=document.getElementById('pd-msg');
+    try{
+      const r=await fetch('/api/packet-data',{credentials:'same-origin'});
+      if(!r.ok)throw new Error();
+      pdData=await r.json();
+      msg.textContent='';
+      renderPacketData();
+    }catch(_){msg.textContent=t('pd_failed');}
+  }
+  clearTimeout(pdTimer);
+  pdTimer=setTimeout(loadPacketData,3000);
+}
+// What is typed but not saved stays while the page refreshes itself
+let pdPageDirty=false;
+function pdPageEdited(){pdPageDirty=true;document.getElementById('pd-page-msg').textContent='';pdShowSource();}
+const pdSource=()=>document.querySelector('input[name="pd-source"]:checked').value;
+// What belongs to the chosen page
+function pdShowSource(){
+  const source=pdSource();
+  document.getElementById('pd-url-row').hidden=source!=='custom';
+  document.getElementById('pd-page-help').textContent=t({station:'pd_station_help',brew:'pd_brew_help',custom:'pd_page_help'}[source]);
+}
+async function pdSavePage(){
+  const el=id=>document.getElementById(id),msg=el('pd-page-msg'),btn=el('pd-page-save');
+  const source=pdSource(),custom=source==='custom',url=el('pd-url').value.trim();
+  const say=(text,ok)=>{msg.textContent=text;msg.style.color=ok?'var(--accent)':'var(--danger)';};
+  if(custom&&!url){say(t('pd_url_missing'),false);return;}
+  btn.disabled=true;
+  try{
+    const r=await fetch('/api/wap-page',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({brew:source==='brew',custom,url})});
+    if(!r.ok)throw new Error(r.status===400?t('pd_url_bad'):await r.text());
+    pdPageDirty=false;
+    say(t('pd_page_saved'),true);
+    await loadPacketData();
+  }catch(e){say(e.message||t('pd_failed'),false);}
+  btn.disabled=false;
+}
+// The switch of the gateway: saved in the config and applied at once. A config that holds other
+// changes waiting for a restart keeps the switch as set until then.
+let pdSwitchSet=null,pdSwitchBusy=false;
+// Web addresses that are typed in on the radio: saved with the page as it is saved now, at once
+let pdOpenBusy=false;
+async function pdToggleOpen(el){
+  const open=!!el.checked,msg=document.getElementById('pd-open-msg'),p=pdData&&pdData.page;
+  const say=(text,ok)=>{msg.textContent=text;msg.style.color=ok?'var(--accent)':'var(--danger)';};
+  if(!p){el.checked=!open;return;}
+  pdOpenBusy=true;el.disabled=true;say('',true);
+  try{
+    const r=await fetch('/api/wap-page',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({brew:p.brew,custom:p.custom,url:p.url,open})});
+    if(!r.ok)throw new Error(await r.text());
+    say(t(open?'pd_open_on':'pd_open_off'),true);
+  }catch(e){el.checked=!open;say(e.message||t('pd_failed'),false);}
+  pdOpenBusy=false;el.disabled=false;
+  await loadPacketData();
+}
+async function pdToggle(el){
+  const on=!!el.checked,msg=document.getElementById('pd-switch-msg');
+  const say=(text,ok)=>{msg.textContent=text;msg.style.color=ok?'var(--accent)':'var(--danger)';};
+  pdSwitchBusy=true;el.disabled=true;say('',true);
+  try{
+    const r=await fetch('/api/wap-enabled',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:on})});
+    if(!r.ok)throw new Error((r.status===409?t('pd_config_error')+' ':'')+await r.text());
+    const applied=(await r.json()).applied;
+    pdSwitchSet=applied?null:on;
+    say(t(applied?(on?'pd_switched_on':'pd_switched_off'):'pd_switch_restart'),true);
+  }catch(e){pdSwitchSet=null;say(e.message||t('pd_failed'),false);}
+  pdSwitchBusy=false;el.disabled=false;
+  await loadPacketData();
+}
+function pdAgo(s){
+  return t('pd_ago',{v:s<60?s+' s':s<3600?Math.floor(s/60)+' min':Math.floor(s/3600)+' h'});
+}
+function renderPacketData(){
+  if(!pdData)return;
+  const d=pdData,n=d.totals,set=(id,v)=>{document.getElementById('pd-'+id).textContent=v;};
+  const on=d.cells.filter(c=>c.enabled);
+  // Cells usually share one gateway address
+  const each=f=>[...new Set(on.map(f))].join(', ')||'—';
+  document.getElementById('page-packetdata').classList.toggle('one-cell',d.cells.length<2);
+  document.getElementById('pd-tile-service').className='stat-card '+(on.length?'is-ok':'is-idle');
+  set('service',on.length?t('pd_on'):t('pd_off'));
+  const sw=document.getElementById('pd-enabled');
+  if(!pdSwitchBusy)sw.checked=pdSwitchSet===null?!!d.cells[0].enabled:pdSwitchSet;
+  set('enabled-state',sw.checked?t('pd_on'):t('pd_off'));
+  set('service-sub',each(c=>c.address+':'+c.port));
+  set('channel',d.radios.filter(r=>r.state==='ready').length);
+  set('channel-sub',t('pd_channel_sub',{ts:d.timeslot}));
+  set('links',d.radios.filter(r=>r.link).length);
+  set('answers',n.answers);
+  const states={ready:['pill-ok',t('pd_ready')],standby:['pill-info',t('pd_standby')],idle:['pill-idle',t('pd_idle')]};
+  const tb=document.getElementById('pd-tbody');
+  tb.innerHTML=d.radios.map(r=>
+    '<tr><td>'+idCell(r.issi)+'</td>'+
+    '<td class="pd-cell">'+escHtml(t('cells_cell',{n:r.cell}))+'</td>'+
+    '<td>'+escHtml(r.addresses.join(', ')||'—')+'</td>'+
+    '<td><span class="pill '+states[r.state][0]+'">'+escHtml(states[r.state][1])+'</span></td>'+
+    '<td>'+wgFmtBytes(r.octets_up)+' / '+wgFmtBytes(r.octets_down)+'</td>'+
+    '<td>'+escHtml(pdAgo(r.idle_secs))+'</td></tr>'
+  ).join('')||'<tr><td colspan="6" style="color:var(--text3)">'+escHtml(t('pd_none'))+'</td></tr>';
+  applyTableStackLabels(tb);
+  const l=d.last_transfer;
+  set('last',l?t('pd_last_val',{bytes:wgFmtBytes(l.octets),s:(l.ms/1000).toFixed(1),rate:(l.octets*8/Math.max(l.ms,1)).toFixed(1),issi:l.issi,ago:pdAgo(l.idle_secs)}):'—');
+  set('messages',t('pd_messages_val',{rx:n.transfers_received,ok:n.transfers_confirmed,fail:n.transfers_failed}));
+  set('segments',t('pd_segments_val',{rx:n.segments_received,rx2:n.segments_received_again,tx:n.segments_sent,tx2:n.segments_sent_again}));
+  set('fcs',n.fcs_errors);
+  if(!pdPageDirty){
+    document.querySelector('input[name="pd-source"][value="'+(d.page.brew?'brew':d.page.custom?'custom':'station')+'"]').checked=true;
+    document.getElementById('pd-url').value=d.page.url;
+  }
+  const op=document.getElementById('pd-open');
+  if(!pdOpenBusy)op.checked=!!d.page.open;
+  set('open-state',op.checked?t('pd_on'):t('pd_off'));
+  // Without a login at a Brew server there is nothing to show from it
+  document.querySelector('input[name="pd-source"][value="brew"]').disabled=!d.page.brew_host&&!d.page.brew;
+  set('brew-host',d.page.brew_host||t('pd_brew_none'));
+  pdShowSource();
+  const w=d.last_web_page;
+  set('loaded',w?(w.error||'OK')+', '+pdAgo(w.idle_secs):'—');
+  set('help',on.length?t('pd_setup_help'):t('pd_off_help'));
+  document.getElementById('pd-setup').style.display=on.length?'':'none';
+  set('address',each(c=>c.address));
+  set('port',each(c=>c.port));
+  set('home',each(c=>'http://'+c.address+':'+c.port+'/'));
 }
 async function loadWap(){
   try{

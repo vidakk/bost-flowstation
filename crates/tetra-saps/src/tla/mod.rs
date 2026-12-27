@@ -81,6 +81,41 @@ pub struct TlConnectConf {
     setup_report: Todo,
 }
 
+/// TL-DATA request on the advanced link of an MS. The station has one advanced link per MS.
+#[derive(Debug, Clone)]
+pub struct TlaTlDataReqAl {
+    pub main_address: TetraAddress,
+    pub tl_sdu: BitBuffer,
+    pub air_interface_encryption: Option<Todo>,
+    /// Tells what becomes of the TL-SDU: transmitted, then acknowledged or lost.
+    pub tx_reporter: Option<TxReporter>,
+}
+
+/// Drop what is still on its way to this MS on its advanced link.
+#[derive(Debug, Clone)]
+pub struct TlaTlCancelReqAl {
+    pub main_address: TetraAddress,
+}
+
+/// TL-DATA indication from the advanced link of an MS.
+#[derive(Debug, Clone)]
+pub struct TlaTlDataIndAl {
+    pub main_address: TetraAddress,
+    pub link_id: LinkId,
+    pub endpoint_id: EndpointId,
+    pub tl_sdu: BitBuffer,
+    pub air_interface_encryption: Todo,
+    /// What a TL-SDU to this MS may hold on the link, without its FCS.
+    pub max_tl_sdu_octets: usize,
+}
+
+/// Reception of a TL-SDU on the advanced link has started or is still going on.
+#[derive(Debug, Clone)]
+pub struct TlaTlReceiveInd {
+    pub main_address: TetraAddress,
+    pub endpoint_id: EndpointId,
+}
+
 /// advanced link only
 #[derive(Debug, Clone)]
 pub struct TlDataReqAl;
