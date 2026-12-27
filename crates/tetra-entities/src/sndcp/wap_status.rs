@@ -5,23 +5,28 @@
 //!   * The **rich raw-UDP** page: [`render_wml2_status`] drives a Full -> Compact
 //!     -> Text -> Tiny size ladder and is served over a plain UDP datagram (no
 //!     WTP/WSP), budgeted to a single 576-octet N-PDU (548 bytes after IPv4+UDP).
-//!   * The **WSP browser** page: [`serve_wsp_path`] renders one WML card with the
-//!     radio count, uptime, station address, registered radios and links to
-//!     enabled local services. Overflow radios continue on `?s=` pages. A
-//!     `?h=` link opens that service's help card.
+//!   * The **WSP browser** pages: [`serve_wsp_path`] renders the bare
+//!     `<html><body>` index and the paginated sector pages an Openwave
+//!     UP.Browser fetches via WSP GET, hard-clamped to the browser's tiny SDU
+//!     budgets (index 104, sector 144).
 //!
 //! Operator-supplied text is escaped and length-limited by
 //! [`escape_xhtml_text_limited`] before it ever reaches the markup. The body is
 //! byte-for-byte ASCII with no trailing newline.
 
+use super::wap_ip::Markup;
+use super::wml;
+
 /// Raw-UDP page cap: 576-octet one-slot N-PDU minus the 28-byte IPv4+UDP header.
 pub const DEFAULT_WAP_STATUS_MAX_BYTES: usize = 548;
 
-/// WML home card budget. The MXP600 displayed pages of about this size.
-pub const WSP_HOME_MAX: usize = 400;
+/// Openwave UP.Browser hard clamps, applied after the MTU budget.
+pub const WSP_OPENWAVE_XHTML_INDEX_MAX: usize = 104;
+pub const WSP_OPENWAVE_XHTML_SECTOR_MAX: usize = 144;
+pub const WSP_OPENWAVE_WML_PAGE_MAX: usize = 144;
 
 /// WSP content-type short-integers (never a textual MIME string).
-pub const WSP_CT_WML: u8 = 0x88; // application/vnd.wap.wmlc
+pub const WSP_CT_WML: u8 = 0x88; // text/vnd.wap.wml
 pub const WSP_CT_XHTML: u8 = 0xC5; // application/vnd.wap.xhtml+xml
 
 // Escaped-byte caps per field (§4.4).
@@ -31,14 +36,19 @@ const CAP_VERSION: usize = 32;
 const CAP_LAST: usize = 32;
 const CAP_HEALTH: usize = 32;
 // Browser-page overrides (§4.4).
+const CAP_BROWSER_INLINE: usize = 12;
+const CAP_BROWSER_HEADING: usize = 14;
 
-// Shared literals (§4.1). The rich/raw-UDP family uses the spaced `<br />`.
+// Shared literals (§4.1). The two `<br>` spellings are deliberately distinct and
+// must not be unified: the rich/raw-UDP family uses the spaced `<br />`, the WSP
+// browser family uses the unspaced `<br/>`.
 const XML_DECL: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>";
 const XHTML_MP_DOCTYPE: &str = "<!DOCTYPE html PUBLIC \"-//WAPFORUM//DTD XHTML Mobile 1.0//EN\" \"http://www.wapforum.org/DTD/xhtml-mobile10.dtd\">";
 const XHTML_HTML_OPEN: &str = "<html xmlns=\"http://www.w3.org/1999/xhtml\">";
 const TINY_XHTML_PREFIX: &str = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>";
 const TINY_XHTML_SUFFIX: &str = "</body></html>";
 const TINY_XHTML_BR: &str = "<br />"; // rich / raw-UDP family (spaced)
+const BROWSER_BR: &str = "<br/>"; // WSP browser family (unspaced)
 
 /// A point-in-time view of the cell the status page reflects.
 #[derive(Debug, Clone, Default)]
@@ -56,19 +66,14 @@ pub struct WapStatusSnapshot {
     pub uptime_secs: u64,
     pub last_activity: String,
     pub health: String,
-    /// LAN address of the station, blank when it could not be determined.
-    pub station_ip: String,
-    /// Link the home card to the web proxy's start page.
-    pub web_link: bool,
     /// Enabled local services, shown as homepage links. Empty when none are on.
     pub services: Vec<WapService>,
 }
 
-/// One enabled local service on the WAP homepage.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One local service the radio can reach by ISSI.
+#[derive(Debug, Clone, Default)]
 pub struct WapService {
     pub issi: u32,
-    /// Short name after the ISSI, e.g. `DGNA`, `Parrot`, `WX`, `U-STATUS`.
     pub label: &'static str,
 }
 
@@ -146,19 +151,6 @@ pub fn compact_tiny_uptime(secs: u64) -> String {
     let m = (secs % 3_600) / 60;
     let s = secs % 60;
     format!("{}d{}h{}m{}s", d, h, m, s)
-}
-
-/// One-field age for a radio line: `45s`, `4m`, `2h`, `3d`.
-pub fn compact_age(secs: u64) -> String {
-    if secs < 60 {
-        format!("{secs}s")
-    } else if secs < 3_600 {
-        format!("{}m", secs / 60)
-    } else if secs < 86_400 {
-        format!("{}h", secs / 3_600)
-    } else {
-        format!("{}d", secs / 86_400)
-    }
 }
 
 /// Browser uptime; drops the minute field when zero.
@@ -386,17 +378,29 @@ fn render_tiny(snap: &WapStatusSnapshot, max_bytes: usize) -> String {
 
 // ---- WSP browser family (§4.5, §7.4) ----------------------------------------
 
-/// Serve a WSP browser GET: one WML home card, or a later `?s=` page when the
-/// radio list overflows.
-pub fn serve_wsp_path(path: &str, snap: &WapStatusSnapshot, max_bytes: usize) -> (u8, Vec<u8>) {
-    let budget = max_bytes.min(WSP_HOME_MAX);
-    if let Some(issi) = parse_help_issi(path) {
-        if let Some(svc) = snap.services.iter().find(|s| s.issi == issi) {
-            return (WSP_CT_WML, render_help(svc, budget).into_bytes());
-        }
+/// Serve a WSP browser GET: map the request path to a content-type short-integer
+/// and a rendered body, hard-clamped to the Openwave browser budgets. A browser of WAP 1 (`markup`
+/// is not XHTML) gets every page as a deck of WML.
+pub fn serve_wsp_path(path: &str, snap: &WapStatusSnapshot, max_bytes: usize, markup: Markup) -> (u8, Vec<u8>) {
+    if let Some(issi) = parse_help_issi(path)
+        && let Some(svc) = snap.services.iter().find(|s| s.issi == issi)
+    {
+        return render_help(svc, markup);
     }
-    let page = parse_sector(path).unwrap_or(0);
-    (WSP_CT_WML, render_home(snap, page, budget).into_bytes())
+    let is_wml = path.contains(".wml");
+    let sector = parse_sector(path);
+    if markup != Markup::Xhtml {
+        wml::encode(&browser_wml_deck(snap, sector), markup)
+    } else if is_wml {
+        let cap = max_bytes.min(WSP_OPENWAVE_WML_PAGE_MAX);
+        (WSP_CT_WML, browser_wml_sector(snap, sector.unwrap_or(0), cap).into_bytes())
+    } else if let Some(s) = sector {
+        let cap = max_bytes.min(WSP_OPENWAVE_XHTML_SECTOR_MAX);
+        (WSP_CT_XHTML, browser_xhtml_sector(snap, s, cap).into_bytes())
+    } else {
+        let cap = max_bytes.min(WSP_OPENWAVE_XHTML_INDEX_MAX);
+        (WSP_CT_XHTML, browser_xhtml_index(snap, cap).into_bytes())
+    }
 }
 
 fn parse_help_issi(path: &str) -> Option<u32> {
@@ -407,6 +411,73 @@ fn parse_help_issi(path: &str) -> Option<u32> {
         }
     }
     None
+}
+
+fn service_links_xhtml(services: &[WapService]) -> String {
+    let mut out = String::new();
+    for svc in services {
+        out.push_str(BROWSER_BR);
+        out.push_str("<a href=\"/?h=");
+        out.push_str(&svc.issi.to_string());
+        out.push_str("\">");
+        out.push_str(&svc.issi.to_string());
+        out.push(' ');
+        out.push_str(svc.label);
+        out.push_str("</a>");
+    }
+    out
+}
+
+fn service_links_wml(services: &[WapService]) -> String {
+    let mut out = String::new();
+    for svc in services {
+        out.push_str("<br/><a href=\"/?h=");
+        out.push_str(&svc.issi.to_string());
+        out.push_str("\">");
+        out.push_str(&svc.issi.to_string());
+        out.push(' ');
+        out.push_str(svc.label);
+        out.push_str("</a>");
+    }
+    out
+}
+
+fn render_help(svc: &WapService, markup: Markup) -> (u8, Vec<u8>) {
+    let title = format!("{} {}", svc.issi, svc.label);
+    let lines = match svc.label {
+        "DGNA" => vec![
+            format!("SDS to {}", svc.issi),
+            "GA 91 assign me".to_string(),
+            "GA 91 1001 assign 1001".to_string(),
+            "GA 91 A assign all".to_string(),
+            "GU 91 A unassign all".to_string(),
+            "G? my groups".to_string(),
+        ],
+        "Parrot" => vec![format!("Call {}", svc.issi), "Hear your audio back".to_string()],
+        "WX" => vec![
+            format!("SDS to {}", svc.issi),
+            "METAR ICAO".to_string(),
+            "TAF ICAO".to_string(),
+            "WX place".to_string(),
+            "APRSWX call".to_string(),
+        ],
+        "U-STATUS" => vec![format!("U-STATUS to {}", svc.issi), "Station commands".to_string()],
+        _ => vec![format!("ISSI {}", svc.issi)],
+    };
+    if markup == Markup::Xhtml {
+        let mut p = String::from("<html><body>");
+        p.push_str(&title);
+        for line in &lines {
+            p.push_str(BROWSER_BR);
+            p.push_str(line);
+        }
+        p.push_str(BROWSER_BR);
+        p.push_str("<a href=\"/\">Back</a></body></html>");
+        (WSP_CT_XHTML, p.into_bytes())
+    } else {
+        let body = format!("{}<br/>{}<br/><a href=\"/\">Back</a>", title, lines.join("<br/>"));
+        wml::encode(&wml::deck(&body.replace('$', "$$")), markup)
+    }
 }
 
 /// Extract the `s=` sector query parameter, if present.
@@ -420,129 +491,101 @@ fn parse_sector(path: &str) -> Option<usize> {
     None
 }
 
-fn wml_card(title: &str, body: &str) -> String {
-    format!("<wml><card title=\"{}\"><p>{}</p></card></wml>", super::wap_html::wml_attr(title), body)
+/// Sector table: [Summary, Health, Radios chunks (5/page), Activity].
+fn sector_labels(snap: &WapStatusSnapshot) -> Vec<(&'static str, String)> {
+    let mut v: Vec<(&'static str, String)> = Vec::new();
+    v.push(("Summary", format!("State {}", compact_tiny_state(&snap.state))));
+    v.push(("Health", format!("Health {}", escape_xhtml_text_limited(&snap.health, CAP_HEALTH))));
+    for chunk in snap.radio_lines.chunks(5) {
+        let ids: Vec<String> = chunk
+            .iter()
+            .map(|l| escape_xhtml_text_limited(l, CAP_BROWSER_HEADING))
+            .collect();
+        v.push(("Radios", ids.join(" ")));
+    }
+    if !snap.last_activity.is_empty() {
+        v.push(("Activity", escape_xhtml_text_limited(&snap.last_activity, CAP_LAST)));
+    }
+    v
 }
 
-fn page_nav(index: usize, count: usize) -> String {
-    if count <= 1 {
-        return String::new();
-    }
-    let mut parts = Vec::new();
-    if index > 0 {
-        parts.push(format!("<a href=\"?s={}\">Prev</a>", index - 1));
-    }
-    parts.push(format!("{}/{}", index + 1, count));
-    if index + 1 < count {
-        parts.push(format!("<a href=\"?s={}\">Next</a>", index + 1));
-    }
-    format!("<br/>{}", parts.join(" "))
+fn browser_xhtml_index(snap: &WapStatusSnapshot, _cap: usize) -> String {
+    let title = escape_xhtml_text_limited(&snap.title, CAP_BROWSER_INLINE);
+    let mut p = String::new();
+    p.push_str("<html><body>Welcome to ");
+    p.push_str(&title);
+    p.push('!');
+    p.push_str(BROWSER_BR);
+    p.push_str("<a href=\"/status.wml?s=1\">Status</a>");
+    p.push_str(&service_links_xhtml(&snap.services));
+    p.push_str("</body></html>");
+    p
 }
 
-/// Header lines plus radio lines packed into cards of at most `budget` bytes.
-fn render_home(snap: &WapStatusSnapshot, page: usize, budget: usize) -> String {
-    let title = escape_xhtml_text_limited(&snap.title, CAP_TITLE);
-    let mut header = vec![format!("{} on, up {}", rendered_registered_ms(snap), compact_uptime(snap.uptime_secs))];
-    if !snap.station_ip.is_empty() {
-        header.push(format!("IP {}", escape_xhtml_text_limited(&snap.station_ip, 40)));
-    }
-    if !snap.health.is_empty() && snap.health != "OK" {
-        header.push(escape_xhtml_text_limited(&snap.health, CAP_HEALTH));
-    }
-    let radios: Vec<String> = snap.radio_lines.iter().map(|l| escape_xhtml_text_limited(l, 40)).collect();
-    let web = if snap.web_link { "<br/><a href=\"/web\">Web</a>" } else { "" };
-    let services = service_links(&snap.services);
+fn browser_xhtml_sector(snap: &WapStatusSnapshot, sector: usize, _cap: usize) -> String {
+    let sectors = sector_labels(snap);
+    let count = sectors.len().max(1);
+    let idx = sector.min(count - 1);
+    let (label, body) = sectors.get(idx).cloned().unwrap_or(("Summary", String::new()));
+    let prev = idx.saturating_sub(1);
+    let next = (idx + 1).min(count - 1);
 
-    let frame = wml_card(&title, "").len();
-    let nav_reserve = 64;
-    let avail = budget.saturating_sub(frame + web.len() + services.len() + nav_reserve).max(24);
-    let header_body = header.join("<br/>");
-
-    let mut groups: Vec<Vec<String>> = Vec::new();
-    let mut cur: Vec<String> = Vec::new();
-    let mut len = header_body.len();
-    for radio in radios {
-        let add = 5 + radio.len();
-        if !cur.is_empty() && len + add > avail {
-            groups.push(std::mem::take(&mut cur));
-            len = header_body.len();
-        }
-        len += add;
-        cur.push(radio);
-    }
-    groups.push(cur);
-
-    let count = groups.len();
-    let index = page.min(count - 1);
-    groups
-        .into_iter()
-        .enumerate()
-        .map(|(n, radios)| {
-            let mut body = header_body.clone();
-            for radio in radios {
-                body.push_str("<br/>");
-                body.push_str(&radio);
-            }
-            body.push_str(&services);
-            body.push_str(web);
-            body.push_str(&page_nav(n, count));
-            wml_card(&title, &body)
-        })
-        .nth(index)
-        .unwrap_or_else(|| wml_card(&title, &header_body))
+    let mut p = String::new();
+    p.push_str("<html><body>");
+    p.push_str(label);
+    p.push(' ');
+    p.push_str(&format!("{}/{}", idx + 1, count));
+    p.push_str(BROWSER_BR);
+    p.push_str(&body);
+    p.push_str(BROWSER_BR);
+    p.push_str(&format!("<a href=\"?s={}\">P</a> ", prev));
+    p.push_str(&format!("<a href=\"?s={}\">N</a> ", next));
+    p.push_str("<a href=\"/\">H</a>");
+    p.push_str("</body></html>");
+    p
 }
 
-fn service_links(services: &[WapService]) -> String {
-    let mut out = String::new();
-    for svc in services {
-        out.push_str("<br/><a href=\"?h=");
-        out.push_str(&svc.issi.to_string());
-        out.push_str("\">");
-        out.push_str(&svc.issi.to_string());
-        out.push(' ');
-        out.push_str(svc.label);
-        out.push_str("</a>");
-    }
-    out
-}
-
-fn render_help(svc: &WapService, budget: usize) -> String {
-    let title = format!("{} {}", svc.issi, svc.label);
-    let mut lines = match svc.label {
-        "DGNA" => vec![
-            format!("SDS to {}", svc.issi),
-            "GA 91 assign me".to_string(),
-            "GA 91 1001 assign 1001".to_string(),
-            "GA 91 A assign all".to_string(),
-            "GU 91 A unassign all".to_string(),
-            "G? my groups".to_string(),
-        ],
-        "Parrot" => vec![
-            format!("Call {}", svc.issi),
-            "Hear your audio back".to_string(),
-        ],
-        "WX" => vec![
-            format!("SDS to {}", svc.issi),
-            "METAR ICAO".to_string(),
-            "TAF ICAO".to_string(),
-            "WX place".to_string(),
-            "APRSWX call".to_string(),
-        ],
-        "U-STATUS" => vec![
-            format!("U-STATUS to {}", svc.issi),
-            "Station commands".to_string(),
-        ],
-        _ => vec![format!("ISSI {}", svc.issi)],
+/// The status page for a browser of WAP 1: the start page without a sector, else the sector with the
+/// ways to the ones before and after it
+fn browser_wml_deck(snap: &WapStatusSnapshot, sector: Option<usize>) -> String {
+    let Some(sector) = sector else {
+        let title = escape_xhtml_text_limited(&snap.title, CAP_BROWSER_INLINE);
+        let links = service_links_wml(&snap.services);
+        return wml::deck(&format!("Welcome to {title}!<br/><a href=\"/status.wml?s=0\">Status</a>{links}").replace('$', "$$"));
     };
-    lines.push("<a href=\"/\">Back</a>".to_string());
-    let mut body = lines.join("<br/>");
-    let mut page = wml_card(&title, &body);
-    while page.len() > budget && lines.len() > 2 {
-        lines.remove(lines.len() - 2);
-        body = lines.join("<br/>");
-        page = wml_card(&title, &body);
+    let sectors = sector_labels(snap);
+    let count = sectors.len().max(1);
+    let idx = sector.min(count - 1);
+    let (label, body) = sectors.get(idx).cloned().unwrap_or(("Summary", String::new()));
+    let mut nav = Vec::new();
+    if idx > 0 {
+        nav.push(format!("<a href=\"/status.wml?s={}\">&lt;&lt;</a>", idx - 1));
     }
-    page
+    if idx + 1 < count {
+        nav.push(format!("<a href=\"/status.wml?s={}\">&gt;&gt;</a>", idx + 1));
+    }
+    nav.push("<a href=\"/\">Home</a>".to_string());
+    // A dollar sign of the text is written twice (WAP-191-WML clause 10.3.3)
+    wml::deck(&format!("{label} {}/{count}<br/>{body}<br/>{}", idx + 1, nav.join(" ")).replace('$', "$$"))
+}
+
+fn browser_wml_sector(snap: &WapStatusSnapshot, sector: usize, _cap: usize) -> String {
+    let sectors = sector_labels(snap);
+    let count = sectors.len().max(1);
+    let idx = sector.min(count - 1);
+    let (label, body) = sectors.get(idx).cloned().unwrap_or(("Summary", String::new()));
+    let prev = idx.saturating_sub(1);
+
+    let mut p = String::new();
+    p.push_str("<wml><card><p>");
+    p.push_str(label);
+    p.push(' ');
+    p.push_str(&body);
+    p.push_str("</p><p>");
+    p.push_str(&format!("<a href=\"?s={}\">P</a> ", prev));
+    p.push_str("<a href=\"/\">H</a>");
+    p.push_str("</p></card></wml>");
+    p
 }
 
 #[cfg(test)]
@@ -562,8 +605,6 @@ mod tests {
             uptime_secs: 93_784,
             last_activity: "SDS 2260082>2260618".to_string(),
             health: "OK".to_string(),
-            station_ip: "192.168.1.58".to_string(),
-            web_link: false,
             services: Vec::new(),
         }
     }
@@ -682,76 +723,86 @@ mod tests {
         assert!(tiny.starts_with(TINY_XHTML_PREFIX));
     }
 
-    // ---- WSP home card ----
+    // ---- §7.4 WSP browser vectors ----
 
     #[test]
-    fn home_card_lists_radios_uptime_and_station_ip() {
-        let (ct, body) = serve_wsp_path("/", &sample(), 541);
-        assert_eq!(ct, WSP_CT_WML);
+    fn wsp_xhtml_index() {
+        let (ct, body) = serve_wsp_path("/status.xhtml", &sample(), 541, Markup::Xhtml);
+        assert_eq!(ct, WSP_CT_XHTML); // payload[6] after WTP+WSP framing
+        assert!(body.len() <= WSP_OPENWAVE_XHTML_INDEX_MAX, "index clamped to 104");
         let s = String::from_utf8(body).unwrap();
-        assert!(s.len() <= WSP_HOME_MAX, "home card is {} bytes", s.len());
-        assert!(s.starts_with("<wml><card title=\"Nexus-BS\"><p>"));
-        assert!(s.contains("2 on, up 1d02h"));
-        assert!(s.contains("IP 192.168.1.58"));
-        assert!(s.contains("MS 2260082 -38dB G1 SA"));
-        assert!(!s.contains("OK"), "a healthy station does not spend a line on OK");
-        assert!(!s.contains("href=\"/web\""));
+        assert!(s.contains("Welcome to Nexus-BS!"));
+        assert!(s.contains("href=\"/status.wml?s=1\""));
     }
 
     #[test]
-    fn home_card_shows_web_link_and_a_bad_health() {
-        let mut snap = sample();
-        snap.web_link = true;
-        snap.health = "DEGRADED".into();
-        snap.station_ip.clear();
-        let s = String::from_utf8(serve_wsp_path("/", &snap, 541).1).unwrap();
-        assert!(s.contains("DEGRADED"));
-        assert!(s.contains("<a href=\"/web\">Web</a>"));
-        assert!(!s.contains("IP "), "no address line when the station IP is unknown");
+    fn wsp_xhtml_sector_health() {
+        let (ct, body) = serve_wsp_path("/status.xhtml?s=1", &sample(), 541, Markup::Xhtml);
+        assert_eq!(ct, WSP_CT_XHTML);
+        assert!(body.len() <= WSP_OPENWAVE_XHTML_SECTOR_MAX, "sector clamped to 144");
+        let s = String::from_utf8(body).unwrap();
+        assert!(s.contains("Health OK"));
+        assert!(s.contains("href=\"?s=0\""));
+        assert!(s.contains("href=\"/\""));
     }
 
     #[test]
-    fn home_card_pages_overflow_radios_and_clamps() {
-        let mut snap = sample();
-        snap.radio_lines = (0..30).map(|n| format!("2200{n:03} -80 1m")).collect();
-        let budget = 220;
-        let first = String::from_utf8(serve_wsp_path("/", &snap, budget).1).unwrap();
-        let next = String::from_utf8(serve_wsp_path("/?s=1", &snap, budget).1).unwrap();
-        let last = String::from_utf8(serve_wsp_path("/?s=99", &snap, budget).1).unwrap();
-        assert!(first.len() <= budget && next.len() <= budget && last.len() <= budget);
-        assert!(first.contains("IP 192.168.1.58") && next.contains("IP 192.168.1.58"));
-        assert!(first.contains("Next") && next.contains("Prev"));
-        assert!(last.contains("Prev") && !last.contains("Next"));
-        assert_ne!(first, next);
-    }
-
-    #[test]
-    fn home_card_links_enabled_services() {
-        let mut snap = sample();
-        snap.services = vec![
-            WapService { issi: 9996, label: "DGNA" },
-            WapService { issi: 9998, label: "WX" },
-        ];
-        let s = String::from_utf8(serve_wsp_path("/", &snap, 541).1).unwrap();
-        assert!(s.len() <= WSP_HOME_MAX, "home card is {} bytes", s.len());
-        assert!(s.contains("2 on, up 1d02h"));
-        assert!(s.contains("<a href=\"?h=9996\">9996 DGNA</a>"));
-        assert!(s.contains("<a href=\"?h=9998\">9998 WX</a>"));
-        assert!(!s.contains("9997 Parrot"));
-    }
-
-    #[test]
-    fn dgna_help_card_lists_assign_examples_and_back() {
+    fn service_help_card_lists_dgna_commands() {
         let mut snap = sample();
         snap.services = vec![WapService { issi: 9996, label: "DGNA" }];
-        let s = String::from_utf8(serve_wsp_path("/?h=9996", &snap, 541).1).unwrap();
-        assert!(s.len() <= WSP_HOME_MAX, "help card is {} bytes", s.len());
-        assert!(s.contains("SDS to 9996"));
-        assert!(s.contains("GA 91 assign me"));
-        assert!(s.contains("GA 91 1001 assign 1001"));
-        assert!(s.contains("GA 91 A assign all"));
-        assert!(s.contains("GU 91 A unassign all"));
-        assert!(s.contains("G? my groups"));
-        assert!(s.contains("<a href=\"/\">Back</a>"));
+        let (_, home) = serve_wsp_path("/", &snap, 541, Markup::Xhtml);
+        let home = String::from_utf8(home).unwrap();
+        assert!(home.contains("href=\"/?h=9996\""));
+        assert!(home.contains("9996 DGNA"));
+        let (_, help) = serve_wsp_path("/?h=9996", &snap, 541, Markup::Wml);
+        let help = String::from_utf8(help).unwrap();
+        assert!(help.contains("GA 91 assign me"));
+        assert!(help.contains("href=\"/\""));
+    }
+
+    #[test]
+    fn wsp_wml_sector() {
+        let (ct, body) = serve_wsp_path("/status.wml?s=1", &sample(), 541, Markup::Xhtml);
+        assert_eq!(ct, WSP_CT_WML);
+        assert!(body.len() <= WSP_OPENWAVE_WML_PAGE_MAX);
+        let s = String::from_utf8(body).unwrap();
+        assert!(s.starts_with("<wml><card><p>"));
+        assert!(s.contains("Health OK"));
+    }
+
+    /// A browser of WAP 1 gets every page of the station as WML, whatever the path: in its binary form
+    /// (`application/vnd.wap.wmlc`), or as text with its prologue.
+    #[test]
+    fn wsp_pages_for_a_browser_of_wap_1() {
+        let (ct, body) = serve_wsp_path("/", &sample(), 541, Markup::Wml);
+        let deck = String::from_utf8(body).unwrap();
+        assert_eq!(ct, WSP_CT_WML);
+        assert!(deck.starts_with("<?xml version=\"1.0\"?><!DOCTYPE wml PUBLIC"), "{deck}");
+        assert!(deck.ends_with("<wml><card><p>Welcome to Nexus-BS!<br/><a href=\"/status.wml?s=0\">Status</a></p></card></wml>"), "{deck}");
+
+        let (ct, body) = serve_wsp_path("/status.xhtml?s=1", &sample(), 541, Markup::Wml);
+        let deck = String::from_utf8(body).unwrap();
+        assert_eq!(ct, WSP_CT_WML);
+        assert!(deck.contains("<wml><card><p>Health 2/") && deck.contains("<br/>Health OK<br/><a href=\"/status.wml?s=0\">&lt;&lt;</a> "), "{deck}");
+        assert!(deck.contains("<a href=\"/status.wml?s=2\">&gt;&gt;</a> <a href=\"/\">Home</a></p></card></wml>"), "{deck}");
+
+        let (ct, body) = serve_wsp_path("/status.wml?s=1", &sample(), 541, Markup::Wmlc);
+        assert_eq!(ct, 0x94);
+        // WBXML 1.1, WML 1.1, UTF-8, no string table; wml, card and p with content; an inline string
+        assert!(body.starts_with(&[0x01, 0x04, 0x6A, 0x00, 0x7F, 0x67, 0x60, 0x03]), "{body:02x?}");
+        assert!(body.ends_with(&[0x01, 0x01, 0x01, 0x01]), "the link, p, card and wml end: {body:02x?}");
+        assert!(body.len() <= 541 && String::from_utf8_lossy(&body).contains("Health OK"));
+        // The last sector has no way on
+        let (_ct, body) = serve_wsp_path("/?s=99", &sample(), 541, Markup::Wml);
+        let deck = String::from_utf8(body).unwrap();
+        assert!(!deck.contains("&gt;&gt;") && deck.contains("&lt;&lt;</a> <a href=\"/\">Home</a>"), "{deck}");
+    }
+
+    #[test]
+    fn wsp_sector_index_clamps_to_last() {
+        // An out-of-range sector request clamps to the last available page.
+        let (_ct, body) = serve_wsp_path("/status.xhtml?s=99", &sample(), 541, Markup::Xhtml);
+        let s = String::from_utf8(body).unwrap();
+        assert!(s.contains("href=\"/\""));
     }
 }

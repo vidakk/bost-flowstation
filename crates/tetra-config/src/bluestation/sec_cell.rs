@@ -57,31 +57,31 @@ pub struct CfgWapIp {
     pub response_ttl: u8,
     /// Largest uplink UDP request payload accepted, in bytes (1..=1024).
     pub max_request_payload_bytes: usize,
-    /// First IPv4 address lent to a radio that asks for a dynamic address.
-    pub pool_start: [u8; 4],
-    /// How many addresses the pool holds (1..=64). The gateway address itself is never lent.
-    pub pool_size: u8,
 }
 
-/// Sixteen addresses from `.16` in the gateway's subnet, skipping the gateway when it is `.16`.
-pub fn default_wap_pool(gateway: [u8; 4]) -> ([u8; 4], u8) {
-    let mut start = gateway;
-    start[3] = if gateway[3] == 16 { 17 } else { 16 };
-    (start, 16)
+/// The page the WAP gateway shows: its own status page, the pages of the Brew server, or a web page of
+/// the operator's choice.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CfgWapPage {
+    /// Show the pages of the Brew server, whatever `custom` says
+    pub brew: bool,
+    /// Show `url` instead of the status page
+    pub custom: bool,
+    /// Address of the web page. Kept while `custom` is off.
+    pub url: String,
+    /// Radios may open the address of any web page of the internet that is typed in on the radio
+    pub open: bool,
 }
 
-fn compile_wap_pool(gateway: [u8; 4], start: Option<[u8; 4]>, size: Option<u8>) -> ([u8; 4], u8) {
-    let (fallback, fallback_size) = default_wap_pool(gateway);
-    let mut start = start.unwrap_or(fallback);
-    if start[3] > 254 {
-        start = fallback;
+impl CfgWapPage {
+    /// The web page to show, or `None` for the status page of the station
+    pub fn active_url(&self) -> Option<&str> {
+        Some(self.url.as_str()).filter(|url| self.custom && !self.brew && (url.starts_with("http://") || url.starts_with("https://")))
     }
-    let room = 255u16.saturating_sub(start[3] as u16).max(1);
-    let size = (size.unwrap_or(fallback_size) as u16).clamp(1, 64).min(room) as u8;
-    (start, size)
 }
 
 /// Serde DTO for `[cell_info.wap_ip]`.
+/// `pool_start` and `pool_size` are accepted so an older config still loads. Addresses now come from the ISSI.
 #[derive(Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WapIpDto {
@@ -90,7 +90,13 @@ pub struct WapIpDto {
     pub port: Option<u16>,
     pub response_ttl: Option<u8>,
     pub max_request_payload_bytes: Option<usize>,
+    pub brew_page: Option<bool>,
+    pub custom_page: Option<bool>,
+    pub custom_url: Option<String>,
+    pub open_web: Option<bool>,
+    #[serde(default)]
     pub pool_start: Option<String>,
+    #[serde(default)]
     pub pool_size: Option<u8>,
 }
 
@@ -451,7 +457,11 @@ pub struct CfgCellInfo {
     /// sub-section together with its `enabled` flag; must agree with `sndcp_service`.
     pub wap_ip: Option<CfgWapIp>,
 
-    /// WAP web proxy, configured via `[cell_info.wap_proxy]`. Only used while the WAP gateway runs.
+    /// What the WAP gateway shows (`brew_page`, `custom_page` and `custom_url` in `[cell_info.wap_ip]`).
+    pub wap_page: CfgWapPage,
+
+    /// Older `[cell_info.wap_proxy]` section. Parsed so a saved config still starts. The gateway
+    /// uses `open_web` and the page settings instead, and does not fetch through this proxy.
     pub wap_proxy: Option<CfgWapProxy>,
 
     /// Neighbor cells to include in D-NWRK-BROADCAST for cell reselection.
@@ -734,17 +744,21 @@ pub fn cell_dto_to_cfg(ci: CellInfoDto) -> CfgCellInfo {
             per_issi: h.compiled_per_issi(),
             text: h.text.unwrap_or_default(),
         }),
+        wap_page: ci.wap_ip.as_ref().map_or_else(CfgWapPage::default, |w| CfgWapPage {
+            brew: w.brew_page.unwrap_or(false),
+            custom: w.custom_page.unwrap_or(false),
+            url: w.custom_url.as_deref().unwrap_or_default().trim().to_string(),
+            open: w.open_web.unwrap_or(false),
+        }),
         wap_ip: ci.wap_ip.map(|w| {
             let address = parse_ipv4_octets(w.address.as_deref()).unwrap_or([10, 0, 0, 1]);
-            let (pool_start, pool_size) = compile_wap_pool(address, parse_ipv4_octets(w.pool_start.as_deref()), w.pool_size);
+            let _ = (&w.pool_start, w.pool_size);
             CfgWapIp {
                 enabled: w.enabled.unwrap_or(false),
                 address,
                 port: w.port.filter(|&p| p != 0).unwrap_or(9200),
                 response_ttl: w.response_ttl.filter(|&t| t != 0).unwrap_or(32),
                 max_request_payload_bytes: w.max_request_payload_bytes.unwrap_or(1024).clamp(1, 1024),
-                pool_start,
-                pool_size,
             }
         }),
         wap_proxy: ci.wap_proxy.map(WapProxyDto::compile),

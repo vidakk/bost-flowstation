@@ -1,6 +1,6 @@
 use std::cmp::min;
 
-use tetra_core::{BitBuffer, SsiType, TxReporter};
+use tetra_core::{BitBuffer, SsiType, TetraAddress, TxReporter};
 
 use tetra_pdus::umac::fields::channel_allocation::ChanAllocElement;
 use tetra_pdus::umac::pdus::{mac_end_dl::MacEndDl, mac_frag_dl::MacFragDl, mac_resource::MacResource};
@@ -30,6 +30,8 @@ pub struct BsFragger {
     is_fully_transmitted: bool,
     sdu: BitBuffer,
     tx_reporter: Option<TxReporter>,
+    /// The MS that the PDU allocates a channel to.
+    allocates_channel_to: Option<u32>,
     /// The PDU is to be sent encrypted (its MAC-RESOURCE carried a non-zero encryption mode).
     encrypted: bool,
     discarded: bool,
@@ -57,6 +59,10 @@ impl BsFragger {
         // We set the length field now. If we do fragmentation, we'll set it to -1 later.
         // resource.update_len_and_fill_ind(sdu.get_len());
         let encrypted = resource.encryption_mode != 0;
+        let allocates_channel_to = resource
+            .addr
+            .filter(|a| resource.chan_alloc_element.is_some() && a.ssi_type != SsiType::Gssi)
+            .map(|a| a.ssi);
         BsFragger {
             resource,
             end_chan_alloc: None,
@@ -64,6 +70,7 @@ impl BsFragger {
             is_fully_transmitted: false,
             sdu,
             tx_reporter,
+            allocates_channel_to,
             encrypted,
             discarded: false,
             dck: None,
@@ -72,6 +79,16 @@ impl BsFragger {
 
     pub fn is_encrypted(&self) -> bool {
         self.encrypted
+    }
+
+    pub fn addr(&self) -> Option<TetraAddress> {
+        self.resource.addr
+    }
+
+    /// The MS that the PDU allocates a channel to, if it is addressed individually and carries a
+    /// channel allocation.
+    pub fn allocates_channel_to(&self) -> Option<u32> {
+        self.allocates_channel_to
     }
 
     /// Writes MAC-RESOURCE to dest_buf, starting fragmentation if needed.

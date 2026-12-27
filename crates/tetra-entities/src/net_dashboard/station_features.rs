@@ -26,14 +26,10 @@ pub fn wap_json(path: &str, shared: &Option<SharedConfig>) -> Value {
         Some(w) => json!({
             "enabled": w.enabled,
             "address": fmt_ipv4(w.address),
-            "pool_start": fmt_ipv4(w.pool_start),
-            "pool_size": w.pool_size,
         }),
         None => json!({
             "enabled": false,
             "address": "10.0.0.1",
-            "pool_start": "10.0.0.16",
-            "pool_size": 16,
         }),
     }
 }

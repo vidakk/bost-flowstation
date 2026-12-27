@@ -805,6 +805,8 @@ pub struct StackState {
     pub sds_command_override: Option<SdsCommandRuntimeOverride>,
     /// Runtime override for SDS DGNA control. See DgnaSdsRuntimeOverride.
     pub dgna_sds_override: Option<DgnaSdsRuntimeOverride>,
+    /// Page the WAP gateway shows, set on the dashboard since the start.
+    pub wap_page_override: Option<super::CfgWapPage>,
     /// Next TPG2200 ActionURL incident number. Initialised lazily from `[tpg2200_action]`.
     pub tpg2200_action_next_incident: Option<u16>,
     /// Runtime Asterisk SIP/RTP bridge status for `/api/asterisk/status` and the dashboard tab.
@@ -1043,6 +1045,7 @@ impl Default for StackState {
             snom_notify_override: None,
             sds_command_override: None,
             dgna_sds_override: None,
+            wap_page_override: None,
             tpg2200_action_next_incident: None,
             asterisk_status: AsteriskRuntimeStatus::default(),
             dapnet_status: DapnetRuntimeStatus::default(),

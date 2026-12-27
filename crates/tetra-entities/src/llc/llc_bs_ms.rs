@@ -3,11 +3,11 @@ use std::collections::{HashMap, HashSet, VecDeque};
 use crate::{MessageQueue, TetraEntityTrait};
 use tetra_config::bluestation::SharedConfig;
 use tetra_core::tetra_entities::TetraEntity;
-use tetra_core::{BitBuffer, Layer2Service, Sap, SsiType, TdmaTime, TetraAddress, TxReporter, TxState, unimplemented_log};
+use tetra_core::{BitBuffer, Layer2Service, Sap, SsiType, TdmaTime, TetraAddress, Todo, TxReporter, TxState, unimplemented_log};
 use tetra_saps::lcmc::enums::alloc_type::ChanAllocType;
 use tetra_saps::lcmc::enums::ul_dl_assignment::UlDlAssignment;
 use tetra_saps::lcmc::fields::chan_alloc_req::CmceChanAllocReq;
-use tetra_saps::tla::{TlaTlDataIndBl, TlaTlUnitdataIndBl};
+use tetra_saps::tla::{TlaTlDataIndAl, TlaTlDataIndBl, TlaTlReceiveInd, TlaTlUnitdataIndBl};
 use tetra_saps::tma::TmaUnitdataReq;
 use tetra_saps::{SapMsg, SapMsgInner};
 
@@ -328,14 +328,7 @@ impl Llc {
 
         // An answer to a TL-SDU that came over an advanced link goes back over it (clause 28.3.3a).
         if advanced_link::is_advanced_link_id(prim.link_id) && self.advanced_links.contains_key(&prim.main_address.ssi) {
-            let addr = prim.main_address;
-            let encrypted = prim.air_interface_encryption.unwrap_or(0) != 0;
-            let sdu = prim.tl_sdu.dump_bin_unformatted();
-            tracing::debug!(ts=%self.dltime, "-> TL-SDU to {} over advanced link ({} bits)", addr, sdu.len());
-            let entry = self.al_senders.entry(addr.ssi).or_insert_with(|| (AlSender::default(), preferred_carrier, encrypted));
-            (entry.1, entry.2) = (preferred_carrier, encrypted);
-            let pdus = entry.0.push(sdu);
-            self.queue_al_pdus(addr, pdus);
+            self.send_on_advanced_link(prim.main_address, prim.tl_sdu, prim.air_interface_encryption, prim.tx_reporter, preferred_carrier);
             return;
         }
 
@@ -516,6 +509,14 @@ impl Llc {
             SapMsgInner::TlaTlUnitdataReqBl(_) => {
                 self.rx_tla_tlunitdata_req_bl(queue, message);
             }
+            SapMsgInner::TlaTlDataReqAl(_) => {
+                self.rx_tla_tldata_req_al(message);
+            }
+            SapMsgInner::TlaTlCancelReqAl(prim) => {
+                if let Some((tx, _, _)) = self.al_senders.get_mut(&prim.main_address.ssi) {
+                    tx.cancel();
+                }
+            }
             _ => {
                 tracing::warn!("unhandled match variant, ignoring");
             }
@@ -612,10 +613,11 @@ impl Llc {
                 if setup.report == advanced_link::SetupReport::Success {
                     // The radio confirming our single-slot counter-offer (clause 22.3.3.1.1 f).
                     tracing::info!("advanced link {} for {} confirmed: window {}", setup.link + 1, addr, setup.window);
-                    self.advanced_links.insert(addr.ssi, (AlReceiver::new(setup), self.dltime));
-                    let pdus = self.al_senders.get_mut(&addr.ssi).map(|e| e.0.reset()).unwrap_or_default();
-                    self.queue_al_pdus(addr, pdus);
-                    return;
+                self.advanced_links.insert(addr.ssi, (AlReceiver::new(setup), self.dltime));
+                crate::packet_data::on_link_event(addr.ssi, advanced_link::AlEvent::LinkUp);
+                let pdus = self.al_senders.get_mut(&addr.ssi).map(|e| e.0.reset()).unwrap_or_default();
+                self.queue_al_pdus(addr, pdus);
+                return;
                 }
                 // A set-up on an existing link resets it (clause 22.3.3.1.3).
                 let offer = setup.asks_for_multislot();
@@ -634,6 +636,7 @@ impl Llc {
                     if self.advanced_links.contains_key(&addr.ssi) { " (reset)" } else { "" },
                 );
                 self.advanced_links.insert(addr.ssi, (AlReceiver::new(setup), self.dltime));
+                crate::packet_data::on_link_event(addr.ssi, advanced_link::AlEvent::LinkUp);
                 self.queue_al_pdu(addr, carrier, encrypted != 0, reply);
                 // Data waits for the radio's "success" when we made a counter-offer.
                 let pdus = self.al_senders.get_mut(&addr.ssi).map(|e| e.0.reset()).unwrap_or_default();
@@ -657,31 +660,38 @@ impl Llc {
                 };
                 *last_heard = dltime;
                 let link_id = advanced_link::ADVANCED_LINK_ID_BASE + link.setup.link as u32;
+                let max_tl_sdu_octets = advanced_link::max_tl_sdu_octets(link.setup.max_sdu_len_code);
                 let out = link.receive(seg);
+                crate::packet_data::on_link_event(addr.ssi, advanced_link::AlEvent::SegmentReceived { again: out.repeated });
                 if out.fcs_failed {
                     tracing::info!("advanced link TL-SDU from {} failed its FCS, asking for it again", addr);
+                    crate::packet_data::on_link_event(addr.ssi, advanced_link::AlEvent::FcsError);
                 }
-                for sdu in out.delivered {
-                    tracing::debug!("advanced link TL-SDU from {} complete ({} bits)", addr, sdu.len());
+                if out.delivered.is_empty() {
                     queue.push_back(SapMsg {
                         sap: Sap::TlaSap,
                         src: TetraEntity::Llc,
                         dest: TetraEntity::Mle,
-                        msg: SapMsgInner::TlaTlDataIndBl(TlaTlDataIndBl {
-                            rx_ack: None,
+                        msg: SapMsgInner::TlaTlReceiveInd(TlaTlReceiveInd {
+                            main_address: addr,
+                            endpoint_id: prim.endpoint_id,
+                        }),
+                    });
+                }
+                for sdu in out.delivered {
+                    tracing::debug!("advanced link TL-SDU from {} complete ({} bits)", addr, sdu.len());
+                    crate::packet_data::on_link_event(addr.ssi, advanced_link::AlEvent::SduReceived { octets: sdu.len().div_ceil(8) });
+                    queue.push_back(SapMsg {
+                        sap: Sap::TlaSap,
+                        src: TetraEntity::Llc,
+                        dest: TetraEntity::Mle,
+                        msg: SapMsgInner::TlaTlDataIndAl(TlaTlDataIndAl {
                             main_address: addr,
                             link_id,
                             endpoint_id: prim.endpoint_id,
-                            new_endpoint_id: prim.new_endpoint_id,
-                            css_endpoint_id: prim.css_endpoint_id,
-                            tl_sdu: Some(BitBuffer::from_bitstr(&sdu)),
-                            scrambling_code: prim.scrambling_code,
-                            fcs_flag: true,
+                            tl_sdu: BitBuffer::from_bitstr(&sdu),
                             air_interface_encryption: encrypted,
-                            chan_change_resp_req: prim.chan_change_response_req,
-                            chan_change_handle: prim.chan_change_handle,
-                            chan_info: prim.chan_info.clone(),
-                            req_handle: 0,
+                            max_tl_sdu_octets,
                         }),
                     });
                 }
@@ -698,7 +708,10 @@ impl Llc {
                 };
                 tracing::info!("advanced link {} for {} disconnected (report {})", disc.link + 1, addr, disc.report);
                 self.advanced_links.remove(&addr.ssi);
-                self.al_senders.remove(&addr.ssi);
+                if let Some((mut tx, _, _)) = self.al_senders.remove(&addr.ssi) {
+                    tx.cancel();
+                }
+                crate::packet_data::on_link_event(addr.ssi, advanced_link::AlEvent::LinkDown);
                 // "Close" is confirmed with "success" (clause 22.3.3.3), also when no link exists.
                 if disc.report == advanced_link::DISC_CLOSE {
                     let reply = AlDisc { report: advanced_link::DISC_SUCCESS, ..disc }.to_pdu();
@@ -729,7 +742,18 @@ impl Llc {
                 if let Some((_, last_heard)) = self.advanced_links.get_mut(&addr.ssi) {
                     *last_heard = self.dltime;
                 }
-                let pdus = self.al_senders.get_mut(&addr.ssi).map(|e| e.0.on_ack(body)).unwrap_or_default();
+                let now = self.dltime;
+                let (pdus, confirmed) = match self.al_senders.get_mut(&addr.ssi) {
+                    Some((tx, _, _)) => {
+                        tx.set_time(now);
+                        let pdus = tx.on_ack(body);
+                        (pdus, tx.take_confirmed())
+                    }
+                    None => (Vec::new(), None),
+                };
+                if let Some((octets, timeslots)) = confirmed {
+                    crate::packet_data::on_link_event(addr.ssi, advanced_link::AlEvent::SduConfirmed { octets, timeslots });
+                }
                 self.queue_al_pdus(addr, pdus);
             }
 
@@ -740,6 +764,17 @@ impl Llc {
     /// Queue an advanced link PDU to the MS. It goes on whichever channel the MS is on (the MAC
     /// routes an MS on a packet data channel there).
     fn queue_al_pdu(&mut self, addr: TetraAddress, carrier_num: u16, encrypted: bool, pdu: BitBuffer) {
+        self.queue_al_pdu_reported(addr, carrier_num, encrypted, pdu, None);
+    }
+
+    fn queue_al_pdu_reported(
+        &mut self,
+        addr: TetraAddress,
+        carrier_num: u16,
+        encrypted: bool,
+        pdu: BitBuffer,
+        tx_reporter: Option<TxReporter>,
+    ) {
         self.outbound_udata_messages.push_back(SapMsg {
             sap: Sap::TmaSap,
             src: TetraEntity::Llc,
@@ -758,28 +793,90 @@ impl Llc {
                 data_category: None,
                 chan_alloc: None,
                 stealing_slot: None,
-                tx_reporter: None,
+                tx_reporter,
             }),
         });
     }
 
-    /// Queue PDUs from the advanced link sender for `addr`.
+    /// Send a TL-SDU on the advanced link of `addr`. Without that link the reporter is marked lost.
+    fn rx_tla_tldata_req_al(&mut self, message: SapMsg) {
+        let SapMsgInner::TlaTlDataReqAl(prim) = message.msg else {
+            tracing::error!("BUG: unexpected message or state -- routing error");
+            return;
+        };
+        if !self.advanced_links.contains_key(&prim.main_address.ssi) {
+            tracing::info!("advanced link TL-SDU to {} dropped: no advanced link", prim.main_address);
+            if let Some(reporter) = prim.tx_reporter {
+                reporter.mark_lost();
+            }
+            return;
+        }
+        let encrypted = prim.air_interface_encryption.or_else(|| Some(self.default_encrypted(prim.main_address) as _));
+        let carrier = self.preferred_carrier(None, None);
+        self.send_on_advanced_link(prim.main_address, prim.tl_sdu, encrypted, prim.tx_reporter, carrier);
+    }
+
+    fn send_on_advanced_link(
+        &mut self,
+        addr: TetraAddress,
+        tl_sdu: BitBuffer,
+        encryption: Option<Todo>,
+        reporter: Option<TxReporter>,
+        preferred_carrier: u16,
+    ) {
+        let encrypted = encryption.unwrap_or(0) != 0;
+        let sdu = tl_sdu.dump_bin_unformatted();
+        tracing::debug!(ts=%self.dltime, "-> TL-SDU to {} over advanced link ({} bits)", addr, sdu.len());
+        let now = self.dltime;
+        let entry = self.al_senders.entry(addr.ssi).or_insert_with(|| (AlSender::default(), preferred_carrier, encrypted));
+        (entry.1, entry.2) = (preferred_carrier, encrypted);
+        entry.0.set_time(now);
+        let pdus = entry.0.push_reported(sdu, reporter);
+        let again = false;
+        for _ in &pdus {
+            crate::packet_data::on_link_event(addr.ssi, advanced_link::AlEvent::SegmentSent { again });
+        }
+        self.queue_al_pdus(addr, pdus);
+    }
+
+    /// Queue PDUs from the advanced link sender for `addr`. The last one carries a reporter, so the
+    /// acknowledgement wait starts when that segment has gone on air.
     fn queue_al_pdus(&mut self, addr: TetraAddress, pdus: Vec<String>) {
         let Some(&(_, carrier, encrypted)) = self.al_senders.get(&addr.ssi) else {
             return;
         };
-        for pdu in pdus {
+        if pdus.is_empty() {
+            return;
+        }
+        let last = pdus.len() - 1;
+        let on_air = TxReporter::new_unacked();
+        for (i, pdu) in pdus.into_iter().enumerate() {
             tracing::debug!(ts=%self.dltime, "-> AL-{} to {}: {}", if &pdu[4..5] == "1" { "FINAL-AR" } else { "DATA" }, addr, &pdu[..17]);
-            self.queue_al_pdu(addr, carrier, encrypted, BitBuffer::from_bitstr(&pdu));
+            let reporter = (i == last).then(|| on_air.clone());
+            self.queue_al_pdu_reported(addr, carrier, encrypted, BitBuffer::from_bitstr(&pdu), reporter);
+        }
+        if let Some((tx, _, _)) = self.al_senders.get_mut(&addr.ssi) {
+            tx.note_final_queued(on_air);
         }
     }
 
     fn tick_al_senders(&mut self) {
+        let now = self.dltime;
         let due: Vec<(u32, Vec<String>)> = self
             .al_senders
             .iter_mut()
             .filter_map(|(ssi, (tx, _, _))| {
+                tx.set_time(now);
+                tx.poll_transmission();
                 let pdus = tx.tick();
+                if tx.take_failed() {
+                    crate::packet_data::on_link_event(*ssi, advanced_link::AlEvent::SduFailed);
+                }
+                if !pdus.is_empty() {
+                    for _ in &pdus {
+                        crate::packet_data::on_link_event(*ssi, advanced_link::AlEvent::SegmentSent { again: true });
+                    }
+                }
                 (!pdus.is_empty()).then_some((*ssi, pdus))
             })
             .collect();
@@ -794,6 +891,7 @@ impl Llc {
             let keep = now.diff(*last_heard) < ADVANCED_LINK_IDLE_TIMESLOTS;
             if !keep {
                 tracing::info!("advanced link for ISSI {} idle, dropped", ssi);
+                crate::packet_data::on_link_event(*ssi, advanced_link::AlEvent::LinkDown);
             }
             keep
         });
@@ -1586,8 +1684,8 @@ mod reattach_tests {
         b.seek(0);
         let seg = format!("1001 1 1 000 00000000 {}", b.dump_bin_unformatted()).replace(' ', "");
         llc.rx_tma_unitdata_ind(&mut q, uplink_bits(&seg));
-        let SapMsgInner::TlaTlDataIndBl(ind) = q.pop_front().unwrap().msg else { panic!("TL-DATA indication") };
-        assert_eq!(ind.tl_sdu.unwrap().dump_bin_unformatted(), sdu);
+        let SapMsgInner::TlaTlDataIndAl(ind) = q.pop_front().unwrap().msg else { panic!("TL-DATA indication") };
+        assert_eq!(ind.tl_sdu.dump_bin_unformatted(), sdu);
         assert!(advanced_link::is_advanced_link_id(ind.link_id));
         llc.submit_udata_msgs_to_umac(&mut q);
         let SapMsgInner::TmaUnitdataReq(req) = q.pop_front().unwrap().msg else { panic!("AL-ACK") };

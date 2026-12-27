@@ -38,10 +38,33 @@ pub fn is_advanced_link_id(link_id: LinkId) -> bool {
     (ADVANCED_LINK_ID_BASE..ADVANCED_LINK_ID_BASE + 4).contains(&link_id)
 }
 
+/// What a TL-SDU may hold on a link set up with this N.271 code, without the FCS.
+pub fn max_tl_sdu_octets(max_sdu_len_code: u8) -> usize {
+    (32usize << max_sdu_len_code.min(7)).saturating_sub(4)
+}
+
+/// Something that happened on the advanced link of a radio, for the packet-data page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AlEvent {
+    LinkUp,
+    LinkDown,
+    /// `again`: the segment was there already
+    SegmentReceived { again: bool },
+    SduReceived { octets: usize },
+    FcsError,
+    /// `again`: a retransmission
+    SegmentSent { again: bool },
+    /// Acknowledged, `timeslots` after its first segment was handed to the MAC
+    SduConfirmed { octets: usize, timeslots: u32 },
+    SduFailed,
+}
+
 /// Payload bits per downlink segment: with the 17-bit AL-DATA header, a MAC-RESOURCE addressed by
 /// SSI and room for a slot grant, one segment fits a single SCH/F slot.
 const DL_SEGMENT_BITS: usize = 192;
-/// Time to wait for the AL-ACK of a TL-SDU before sending it again, in timeslots (~2 s).
+/// Time to wait for the AL-ACK after the last segment of a TL-SDU has gone on air, in timeslots (~2 s).
+/// The wait does not run while those segments are still queued: a full TL-SDU is many slots, and
+/// starting the timer at queue time retransmits a copy that has not been sent yet.
 const DL_ACK_WAIT_TIMESLOTS: u32 = 4 * 18 * 2;
 /// Transmissions of one TL-SDU before it is dropped.
 const DL_MAX_ATTEMPTS: u8 = 4;
@@ -288,6 +311,8 @@ pub struct RxOutcome {
     pub ack: Option<String>,
     /// True when a TL-SDU was fully received but failed its FCS.
     pub fcs_failed: bool,
+    /// The segment was already stored for this TL-SDU.
+    pub repeated: bool,
 }
 
 /// Receive side of one original acknowledged advanced link.
@@ -331,6 +356,7 @@ impl AlReceiver {
                 *entry = RxSdu::Partial { segments: BTreeMap::new(), last: None };
             }
             if let RxSdu::Partial { segments, last } = entry {
+                out.repeated = segments.contains_key(&seg.ss);
                 segments.entry(seg.ss).or_insert(seg.payload);
                 if seg.last {
                     *last = Some(seg.ss);
@@ -391,6 +417,13 @@ struct TxSdu {
     segments: Vec<String>,
     attempts: u8,
     wait: u32,
+    /// The last segment of this attempt has gone on air, so the acknowledgement wait is running.
+    sent: bool,
+    /// Transmission of that last segment. A later attempt replaces it, so an older copy still in
+    /// the MAC queue cannot start the wait.
+    on_air: Option<tetra_core::TxReporter>,
+    reporter: Option<tetra_core::TxReporter>,
+    started: tetra_core::TdmaTime,
 }
 
 /// Sending side of one original acknowledged advanced link (clause 22.3.3.2), one TL-SDU at a
@@ -400,14 +433,26 @@ struct TxSdu {
 #[derive(Debug, Default)]
 pub struct AlSender {
     v_s: u8,
-    queue: VecDeque<String>,
+    queue: VecDeque<(String, Option<tetra_core::TxReporter>)>,
     in_flight: Option<TxSdu>,
+    now: tetra_core::TdmaTime,
+    confirmed: Option<(usize, u32)>,
+    failed: bool,
 }
 
 impl AlSender {
+    pub fn set_time(&mut self, now: tetra_core::TdmaTime) {
+        self.now = now;
+    }
+
     /// Queue a TL-SDU (bit-string, without FCS). Returns the PDUs to send now.
     pub fn push(&mut self, sdu: String) -> Vec<String> {
-        self.queue.push_back(sdu);
+        self.push_reported(sdu, None)
+    }
+
+    /// Queue a TL-SDU and report when the radio has acknowledged it, or when it is given up.
+    pub fn push_reported(&mut self, sdu: String, reporter: Option<tetra_core::TxReporter>) -> Vec<String> {
+        self.queue.push_back((sdu, reporter));
         self.start_next()
     }
 
@@ -415,11 +460,30 @@ impl AlSender {
         self.in_flight.is_none() && self.queue.is_empty()
     }
 
+    /// The TL-SDU the radio has just acknowledged, if the last acknowledgement finished one.
+    pub fn take_confirmed(&mut self) -> Option<(usize, u32)> {
+        self.confirmed.take()
+    }
+
+    /// Drop what is still on its way. The reporters of those TL-SDUs are marked lost.
+    pub fn cancel(&mut self) {
+        if let Some(tx) = self.in_flight.take() {
+            if let Some(reporter) = tx.reporter {
+                reporter.mark_lost();
+            }
+        }
+        for (_, reporter) in self.queue.drain(..) {
+            if let Some(reporter) = reporter {
+                reporter.mark_lost();
+            }
+        }
+    }
+
     /// The link was set up again: numbering restarts at 0 and an unacknowledged TL-SDU is sent
     /// again from the start (clause 22.3.3.1.3). Returns the PDUs to send now.
     pub fn reset(&mut self) -> Vec<String> {
         if let Some(tx) = self.in_flight.take() {
-            self.queue.push_front(tx.sdu);
+            self.queue.push_front((tx.sdu, tx.reporter));
         }
         self.v_s = 0;
         self.start_next()
@@ -430,10 +494,48 @@ impl AlSender {
     pub fn resend(&mut self) -> Vec<String> {
         match self.in_flight.as_mut() {
             Some(tx) => {
-                tx.wait = DL_ACK_WAIT_TIMESLOTS;
+                tx.sent = false;
+                tx.on_air = None;
                 tx.segments.clone()
             }
             None => self.start_next(),
+        }
+    }
+
+    /// The last segment of the current attempt has been handed to the MAC. `reporter` is marked
+    /// when that segment is transmitted or discarded.
+    pub fn note_final_queued(&mut self, reporter: tetra_core::TxReporter) {
+        if let Some(tx) = self.in_flight.as_mut() {
+            tx.sent = false;
+            tx.on_air = Some(reporter);
+        }
+    }
+
+    /// The last segment of the current attempt is on air. Unit tests that do not run the MAC call
+    /// this themselves; the LLC calls it from [`Self::poll_transmission`].
+    pub fn note_sent(&mut self) {
+        if let Some(tx) = self.in_flight.as_mut()
+            && !tx.sent
+        {
+            tx.sent = true;
+            tx.wait = DL_ACK_WAIT_TIMESLOTS;
+            tx.on_air = None;
+        }
+    }
+
+    /// Start the acknowledgement wait once the last segment has been transmitted. A discarded
+    /// segment starts the same wait, so the usual retry sends the TL-SDU again.
+    pub fn poll_transmission(&mut self) {
+        let Some(tx) = self.in_flight.as_mut() else {
+            return;
+        };
+        let Some(reporter) = tx.on_air.as_ref() else {
+            return;
+        };
+        if reporter.is_transmitted() || reporter.is_discarded() {
+            tx.sent = true;
+            tx.wait = DL_ACK_WAIT_TIMESLOTS;
+            tx.on_air = None;
         }
     }
 
@@ -442,18 +544,26 @@ impl AlSender {
         let Some(tx) = self.in_flight.as_mut() else {
             return Vec::new();
         };
+        if !tx.sent {
+            return Vec::new();
+        }
         tx.wait = tx.wait.saturating_sub(1);
         if tx.wait > 0 {
             return Vec::new();
         }
         if tx.attempts >= DL_MAX_ATTEMPTS {
             tracing::info!("advanced link: TL-SDU N(S)={} not acknowledged after {} attempts, dropped", tx.ns, tx.attempts);
+            if let Some(reporter) = tx.reporter.clone() {
+                reporter.mark_lost();
+            }
+            self.failed = true;
             self.in_flight = None;
             self.v_s = (self.v_s + 1) % NS_MODULO;
             return self.start_next();
         }
         tx.attempts += 1;
-        tx.wait = DL_ACK_WAIT_TIMESLOTS;
+        tx.sent = false;
+        tx.on_air = None;
         tx.segments.clone()
     }
 
@@ -489,11 +599,18 @@ impl AlSender {
                 continue;
             }
             if received.iter().all(|&s| s) {
+                let octets = tx.sdu.len().div_ceil(8);
+                let timeslots = self.now.diff(tx.started).max(0) as u32;
+                if let Some(reporter) = tx.reporter.clone() {
+                    reporter.mark_acknowledged();
+                }
+                self.confirmed = Some((octets, timeslots));
                 self.in_flight = None;
                 self.v_s = (self.v_s + 1) % NS_MODULO;
                 return self.start_next();
             }
-            tx.wait = DL_ACK_WAIT_TIMESLOTS;
+            tx.sent = false;
+            tx.on_air = None;
             let mut missing: Vec<String> =
                 tx.segments.iter().zip(&received).filter(|(_, got)| !**got).map(|(seg, _)| seg.clone()).collect();
             // The last segment carries the acknowledgement request, so the peer reports again.
@@ -509,13 +626,32 @@ impl AlSender {
         if self.in_flight.is_some() {
             return Vec::new();
         }
-        let Some(sdu) = self.queue.pop_front() else {
+        let Some((sdu, reporter)) = self.queue.pop_front() else {
             return Vec::new();
         };
+        if let Some(reporter) = &reporter {
+            reporter.mark_transmitted();
+        }
         let segments = segment(self.v_s, &sdu);
         let out = segments.clone();
-        self.in_flight = Some(TxSdu { sdu, ns: self.v_s, segments, attempts: 1, wait: DL_ACK_WAIT_TIMESLOTS });
+        self.in_flight = Some(TxSdu {
+            sdu,
+            ns: self.v_s,
+            segments,
+            attempts: 1,
+            wait: DL_ACK_WAIT_TIMESLOTS,
+            sent: false,
+            on_air: None,
+            reporter,
+            started: self.now,
+        });
         out
+    }
+
+    pub fn take_failed(&mut self) -> bool {
+        let failed = self.failed;
+        self.failed = false;
+        failed
     }
 }
 
@@ -702,12 +838,17 @@ mod tests {
     fn unacknowledged_sdu_is_repeated_then_dropped() {
         let mut tx = AlSender::default();
         let first = tx.push("1100".into());
+        for _ in 0..DL_ACK_WAIT_TIMESLOTS {
+            assert!(tx.tick().is_empty(), "the wait starts only once the segment is on air");
+        }
+        tx.note_sent();
         let mut repeats = 0;
         for _ in 0..DL_ACK_WAIT_TIMESLOTS * DL_MAX_ATTEMPTS as u32 {
             let out = tx.tick();
             if !out.is_empty() {
                 assert_eq!(out, first);
                 repeats += 1;
+                tx.note_sent();
             }
         }
         assert_eq!(repeats, DL_MAX_ATTEMPTS - 1);

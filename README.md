@@ -28,7 +28,7 @@ On top of bost-flowstation **v0.8.1**:
 
 | Change | What you see |
 |---|---|
-| Packet data | A radio that asks for the WAP is granted the packet-data channel and gets the page. The grant carries the NSAPI the radio requested, the reply is SN-DATA on the radio's acknowledged advanced link, and an upload keeps its slots on that channel. Dynamic addresses come from a pool. The status page and the web proxy are in [Packet data and the WAP proxy](#packet-data-and-the-wap-proxy). |
+| Packet data | A radio that asks for the WAP is granted the packet-data channel and gets the page. The grant carries the NSAPI the radio requested, the reply is SN-DATA on the radio's acknowledged advanced link, and an upload keeps its slots on that channel. Each radio gets an address from its ISSI. The welcome page, status page and web pages are in [Packet data and the WAP proxy](#packet-data-and-the-wap-proxy). |
 | Call type | Private, phone and PABX stay separate. A private call addresses an ISSI and stays with the radios. A phone call (E.164 or ISDN) and a PABX call go to Asterisk, each with its own dial string, and the Asterisk page can save that routing. How the digits are sent is in [Phone and PABX calls through Asterisk](#phone-and-pabx-calls-through-asterisk). The bridge answers Asterisk's digest challenge on the OPTIONS keepalive, so the registration stays up. |
 | Private calls | A direct private call is set up on the control channel, so the called radio can answer, and it rings until it does. The release on the traffic channel sends both radios back to the control channel. A quiet simplex private call that a radio has already dropped is released after `individual_hangtime_secs` (`[cell_info]`, default 15 s; 0 leaves the call to the call timeout; otherwise 5–300). Both radios are free for another private call. A radio that sets up a new call is taken out of that quiet call first. With the radio's codeplug set for a direct private call, the station connects it at once. |
 | Loopback | A simplex private call to the loopback ISSI is recorded and played back on the same channel, then the call ends. It stays on the station. Off unless `[loopback]` is set (`enabled`, `issi`, `max_secs` 1–30). |
@@ -58,9 +58,9 @@ The bridge is still a separate build: `cargo build --release --features asterisk
 
 ## Packet data and the WAP proxy
 
-`[cell_info.wap_ip]` serves the live status page as one WML card: radios registered, uptime, the station's LAN address, and a line per radio with its signal and idle time. Further radios continue on the next card. The station also accepts the radio's acknowledged advanced link and returns the page as SN-DATA on that link, and the grant that moves the radio onto the packet-data channel carries the NSAPI the radio requested. That is the exchange an MXP600 completes.
+`[cell_info.wap_ip]` serves a welcome page. It links to the status page — radios registered, uptime, and a line per radio with its signal and idle time — and to a help card for each enabled service ISSI. The station accepts the radio's acknowledged advanced link and returns the page as SN-DATA on that link, and the grant that moves the radio onto the packet-data channel carries the NSAPI the radio requested. A long page is sent in WTP segments when the browser takes them. That is the exchange an MXP600 completes.
 
-`[cell_info.wap_proxy]` fetches `http` and `https` pages for the radios and hosts named there, converts each page into small WML decks, and serves the further decks of the same page from memory. Private, loopback and link-local addresses are refused unless that host is on the allowlist. Setup is in [WAP packet data](Docs/wap-setup.md).
+The dashboard page **WAP/Packet data** chooses the status page, the pages of the Brew server, or a web page of your own. Radios can also be allowed to open an address typed on the radio. Each radio gets an address from its ISSI. Brew pages need brew-server 2.0.12 or newer. Setup is in [WAP packet data](Docs/wap-setup.md).
 
 ---
 

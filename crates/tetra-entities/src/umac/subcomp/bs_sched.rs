@@ -7,6 +7,10 @@ use tetra_saps::{
 };
 
 use tetra_pdus::{
+    llc::{
+        enums::{al_disc_report::AlDiscReport, al_setup_report::AlSetupReport, llc_pdu_type::LlcPduType},
+        pdus::{al_data::AlData, al_disc::AlDisc, al_setup::AlSetup},
+    },
     mle::pdus::{d_mle_sync::DMleSync, d_mle_sysinfo::DMleSysinfo},
     umac::{
         enums::{
@@ -59,18 +63,82 @@ pub const NUM_TIMESLOTS: usize = 4;
 /// because until that timer expires the MS stays on the channel and expects it to remain assigned.
 pub const PDCH_HOLD_FRAMES: u32 = 212;
 
-/// For this long after an MS is sent to a packet data channel (~1 s), an uplink from it elsewhere
-/// is taken to be a transmission that crossed with the allocation, not proof that it has left.
-const PDCH_MOVE_GRACE_FRAMES: u32 = 18;
+/// How long an MS is remembered after its time on a packet data channel, 10 minutes like the STANDBY
+/// timer of its PDP contexts
+const PDCH_MEMORY_FRAMES: u32 = 10_588;
+
+/// Most uplink slots granted at once on a packet data channel, so that one MS with a lot to send
+/// does not keep the others on the channel from asking.
+const PDCH_MAX_GRANT_SLOTS: usize = 8;
+
+/// Bits of a "basic slot granting" element in a MAC-RESOURCE PDU (TS 100 392-2 clause 21.5.6)
+const SLOT_GRANT_LEN: usize = 8;
+
+fn llc_pdu_type(tm_sdu: &BitBuffer) -> Option<LlcPduType> {
+    tm_sdu.peek_bits_startoffset(0, 4).and_then(|t| LlcPduType::try_from(t).ok())
+}
+
+/// True for an AL-DATA or AL-FINAL PDU, which carries a segment of the advanced link.
+fn is_al_data(tm_sdu: &BitBuffer) -> bool {
+    llc_pdu_type(tm_sdu) == Some(LlcPduType::AlDataAlFinal)
+}
+
+/// True for an LLC PDU that the MS answers on layer 2: acknowledged data of the basic link, a
+/// segment of the advanced link that asks for the acknowledgement, and a request to set up or
+/// disconnect that link (TS 100 392-2 clauses 22.3.2.3 and 22.3.3).
+fn awaits_l2_answer(tm_sdu: &BitBuffer) -> bool {
+    let mut pdu = tm_sdu.clone();
+    pdu.seek(0);
+    match llc_pdu_type(tm_sdu) {
+        Some(LlcPduType::BlAdata | LlcPduType::BlData | LlcPduType::BlAdataFcs | LlcPduType::BlDataFcs) => true,
+        Some(LlcPduType::AlDataAlFinal) => AlData::from_bitbuf(&mut pdu).is_ok_and(|p| p.ack_requested),
+        Some(LlcPduType::AlSetup) => AlSetup::from_bitbuf(&mut pdu).is_ok_and(|p| p.report != AlSetupReport::Success),
+        Some(LlcPduType::AlDisc) => AlDisc::from_bitbuf(&mut pdu).is_ok_and(|p| p.report == AlDiscReport::Close),
+        _ => false,
+    }
+}
 
 /// An MS that SNDCP has moved to a packet data channel (PDCH).
 #[derive(Debug, Clone, Copy)]
 struct PdchMs {
     ssi: u32,
     ts: u8,
+    /// Until it counts as gone, or once it is released, until it is forgotten
     frames_left: u32,
-    /// Frames since the MS was sent to the channel.
-    frames_on: u32,
+    /// The downlink slot its channel allocation went out in. An uplink sent elsewhere before that has
+    /// only crossed with the allocation.
+    sent_at: Option<TdmaTime>,
+    stay: PdchStay,
+    /// What its last uplink block said about capacity, until a downlink slot answers it.
+    asks: Option<PdchAsks>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PdchStay {
+    OnChannel,
+    /// Told to leave. The slot stays an assigned channel until everything queued for the MS there has
+    /// gone out.
+    Leaving,
+    /// Gone, unless it has not heard that. It is still on the channel then, and asks there for
+    /// capacity.
+    Released,
+}
+
+/// What an uplink block of an MS on a packet data channel says about its need for capacity.
+#[derive(Debug, Clone, Copy)]
+enum PdchAsks {
+    /// No reservation requirement: the MS uses none of the slots it still has (TS 100 392-2 clause
+    /// 23.5.2.3.1).
+    Nothing,
+    Capacity {
+        addr: TetraAddress,
+        requirement: ReservationRequirement,
+        /// The block starts a fragmented message. It has to be granted in full, because the
+        /// fragments that follow cannot ask again.
+        fragmented: bool,
+        /// Asked by random access: the MS has no slots left, or does not know of them.
+        random_access: bool,
+    },
 }
 
 /// How long a reservation requirement held back during a reservation stays pending (~2 s). Longer
@@ -201,6 +269,8 @@ pub struct BsChannelScheduler {
     /// listed here its slot is advertised as assigned control in the AACH, and everything addressed
     /// to that MS goes out there instead of on the MCCH, which it is no longer listening to.
     pdch_ms: Vec<PdchMs>,
+    /// MSs that left a packet data channel without the station sending them away.
+    pdch_left: Vec<u32>,
 
     /// Requirements held back until the MS's current reservation runs out, then granted without
     /// waiting for another MAC-DATA: the MS does not use every reserved slot, so the one that
@@ -253,6 +323,19 @@ pub enum DlSchedElem {
     /// The optional second block steals the second half slot too (clause 23.8.4.2.1): it then
     /// holds the MAC-END of a message fragmented over the two halves of the slot.
     Stealing(StchItem),
+}
+
+impl DlSchedElem {
+    /// True if this is signalling addressed to the MS `ssi` itself
+    fn is_signalling_for(&self, ssi: u32) -> bool {
+        let addr = match self {
+            Self::Resource(pdu, ..) => pdu.addr,
+            Self::FragBuf(fragger) => fragger.addr(),
+            Self::Grant(addr, ..) | Self::RandomAccessAck(addr) | Self::GrantRandomAccessAck(addr) => Some(*addr),
+            Self::Broadcast(_) | Self::Stealing(_) => None,
+        };
+        addr.is_some_and(|a| a.ssi == ssi && a.ssi_type != SsiType::Gssi)
+    }
 }
 
 /// What a FACCH/stealing entry carries.
@@ -407,6 +490,7 @@ impl BsChannelScheduler {
             next_air: None,
             tch_encrypted: [false; 4],
             pdch_ms: Vec::new(),
+            pdch_left: Vec::new(),
             pending_cap_reqs: Vec::new(),
             tch_dl_address: [None; 4],
             tch_ul_issi: [None; 4],
@@ -526,10 +610,15 @@ impl BsChannelScheduler {
             && !self.circuits.is_active(Direction::Ul, self.carrier_num, ts)
     }
 
-    /// Record that an MS has been sent to the packet data channel on `ts`, or restart its hold.
+    /// Record that an MS is being sent to the packet data channel on `ts`. For an MS that is listed
+    /// there already (its allocation is repeated) this only restarts the hold.
     pub fn pdch_join(&mut self, ts: u8, ssi: u32) {
         if !(2..=4).contains(&ts) {
             tracing::warn!("BsChannelScheduler::pdch_join: invalid ts {}", ts);
+            return;
+        }
+        if let Some(m) = self.pdch_ms.iter_mut().find(|m| m.ssi == ssi && m.ts == ts && m.stay == PdchStay::OnChannel) {
+            m.frames_left = PDCH_HOLD_FRAMES;
             return;
         }
         self.pdch_ms.retain(|m| m.ssi != ssi);
@@ -537,65 +626,120 @@ impl BsChannelScheduler {
             ssi,
             ts,
             frames_left: PDCH_HOLD_FRAMES,
-            frames_on: 0,
+            sent_at: None,
+            stay: PdchStay::OnChannel,
+            asks: None,
         });
         tracing::info!("BsChannelScheduler: ISSI {} on packet data channel ts {}", ssi, ts);
     }
 
-    /// Record that an MS has left its packet data channel.
+    /// SNDCP has sent an MS away from its packet data channel. Call it after queueing the PDU that
+    /// says so.
     pub fn pdch_leave(&mut self, ssi: u32) {
-        let before = self.pdch_ms.len();
-        self.pdch_ms.retain(|m| m.ssi != ssi);
-        self.ul_clear_cap_req(ssi);
-        if self.pdch_ms.len() != before {
-            tracing::info!("BsChannelScheduler: ISSI {} left its packet data channel", ssi);
+        if let Some(m) = self.pdch_ms.iter_mut().find(|m| m.ssi == ssi && m.stay == PdchStay::OnChannel) {
+            m.stay = PdchStay::Leaving;
+            m.frames_left = PDCH_MEMORY_FRAMES;
+            tracing::info!("BsChannelScheduler: ISSI {} released from its packet data channel ts {}", ssi, m.ts);
         }
+    }
+
+    /// An MS has left its packet data channel by itself, or for a call. SNDCP hears about it through
+    /// [`Self::take_pdch_left`].
+    pub fn pdch_lost(&mut self, ssi: u32, why: &str) {
+        if let Some(m) = self.pdch_ms.iter_mut().find(|m| m.ssi == ssi && m.stay == PdchStay::OnChannel) {
+            m.stay = PdchStay::Leaving;
+            m.frames_left = PDCH_MEMORY_FRAMES;
+            tracing::info!("BsChannelScheduler: ISSI {} left its packet data channel ts {} ({})", ssi, m.ts, why);
+            self.pdch_left.push(ssi);
+        }
+    }
+
+    /// The MSs that have left their packet data channel, without SNDCP having sent them away, since
+    /// the last call.
+    pub fn take_pdch_left(&mut self) -> Vec<u32> {
+        std::mem::take(&mut self.pdch_left)
     }
 
     /// The packet data channel timeslot an MS is on, if any.
     pub fn pdch_of(&self, ssi: u32) -> Option<u8> {
-        self.pdch_ms.iter().find(|m| m.ssi == ssi).map(|m| m.ts)
+        self.pdch_ms
+            .iter()
+            .find(|m| m.ssi == ssi && m.stay == PdchStay::OnChannel)
+            .map(|m| m.ts)
     }
 
     /// True while at least one MS is on a packet data channel on this timeslot.
     pub fn is_pdch(&self, ts: u8) -> bool {
-        self.pdch_ms.iter().any(|m| m.ts == ts)
+        self.pdch_ms.iter().any(|m| m.ts == ts && m.stay != PdchStay::Released)
     }
 
-    /// An uplink transmission from `ssi` was received on `ts`. Hearing an MS on its packet data
-    /// channel restarts its hold; hearing it anywhere else means it has gone back to common control.
-    fn pdch_note_uplink(&mut self, ts: u8, ssi: u32) {
-        match self.pdch_of(ssi) {
-            Some(pdch_ts) if pdch_ts == ts => {
-                if let Some(m) = self.pdch_ms.iter_mut().find(|m| m.ssi == ssi) {
-                    m.frames_left = PDCH_HOLD_FRAMES;
-                }
+    /// An uplink PDU from `ssi` was received in the slot `at`. On its packet data channel it
+    /// restarts the MS's hold. A random access on another slot, later than its channel allocation,
+    /// shows that the MS is on common control: it did not get the allocation, or it has gone back by
+    /// itself (TS 100 392-2 clause 23.5.6.1). Reserved access on another slot shows nothing, it uses
+    /// a subslot granted before the move (clause 23.5.4.3.1 b). An MS that was released and still
+    /// uses random access on the channel has not heard that, and is on it again.
+    pub fn pdch_note_uplink(&mut self, at: TdmaTime, ssi: u32, random_access: bool) {
+        let in_use = self.is_pdch(at.t);
+        let Some(m) = self.pdch_ms.iter_mut().find(|m| m.ssi == ssi) else {
+            return;
+        };
+        let on_channel = m.ts == at.t;
+        match m.stay {
+            PdchStay::OnChannel if on_channel => m.frames_left = PDCH_HOLD_FRAMES,
+            PdchStay::OnChannel if random_access && m.sent_at.is_some_and(|sent_at| at.diff(sent_at) > 0) => {
+                self.pdch_lost(ssi, "heard on common control");
             }
-            Some(_) => {
-                let settled = self
-                    .pdch_ms
-                    .iter()
-                    .any(|m| m.ssi == ssi && m.frames_on >= PDCH_MOVE_GRACE_FRAMES);
-                if settled {
-                    self.pdch_leave(ssi);
-                }
+            PdchStay::Released if on_channel && in_use && random_access => {
+                m.stay = PdchStay::OnChannel;
+                m.frames_left = PDCH_HOLD_FRAMES;
+                tracing::info!("BsChannelScheduler: ISSI {} is still on its packet data channel ts {}", ssi, m.ts);
             }
-            None => {}
+            _ => {}
         }
     }
 
-    /// Age the packet data channel holds by one frame, dropping MSs that have gone quiet.
+    /// A circuit takes `ts` from packet data: the MSs there are on their way back to common control,
+    /// and what is still queued for them on the slot cannot go out any more.
+    fn pdch_give_up_timeslot(&mut self, ts: u8) {
+        if self.is_pdch(ts) {
+            let there: Vec<u32> = self.pdch_ms.iter().filter(|m| m.ts == ts).map(|m| m.ssi).collect();
+            for ssi in there {
+                self.pdch_lost(ssi, "a call takes the timeslot");
+            }
+            self.dl_drop_all_except_stolen(ts);
+        }
+        self.pdch_ms.retain(|m| m.ts != ts);
+    }
+
+    /// A PDU with a channel allocation for `ssi` has gone out completely in the slot `at`.
+    fn pdch_allocation_sent(&mut self, ssi: u32, at: TdmaTime) {
+        if let Some(m) = self.pdch_ms.iter_mut().find(|m| m.ssi == ssi && m.stay == PdchStay::OnChannel) {
+            m.sent_at.get_or_insert(at);
+        }
+    }
+
+    /// Releases the MSs that have been told to leave the packet data channel on `ts` and have nothing
+    /// queued there any more.
+    fn pdch_release_leaving(&mut self, ts: u8) {
+        let queue = &self.dltx_queues[ts as usize - 1];
+        for m in self.pdch_ms.iter_mut().filter(|m| m.ts == ts && m.stay == PdchStay::Leaving) {
+            if !queue.iter().any(|e| e.is_signalling_for(m.ssi)) {
+                m.stay = PdchStay::Released;
+            }
+        }
+    }
+
+    /// Age the packet data channel holds by one frame, giving up MSs that have gone quiet.
     fn pdch_age_one_frame(&mut self) {
         for m in self.pdch_ms.iter_mut() {
             m.frames_left = m.frames_left.saturating_sub(1);
-            m.frames_on = m.frames_on.saturating_add(1);
         }
-        self.pdch_ms.retain(|m| {
-            if m.frames_left == 0 {
-                tracing::info!("BsChannelScheduler: ISSI {} packet data channel ts {} lapsed (idle)", m.ssi, m.ts);
-            }
-            m.frames_left > 0
-        });
+        self.pdch_ms.retain(|m| m.frames_left > 0 || m.stay == PdchStay::OnChannel);
+        let quiet: Vec<u32> = self.pdch_ms.iter().filter(|m| m.frames_left == 0).map(|m| m.ssi).collect();
+        for ssi in quiet {
+            self.pdch_lost(ssi, "idle");
+        }
     }
 
     /// Enter/leave hangtime for an assigned traffic timeslot.
@@ -1136,7 +1280,6 @@ impl BsChannelScheduler {
             addr,
             usage_marker
         );
-        self.pdch_note_uplink(ts, addr.ssi);
         let elem = DlSchedElem::Grant(addr, grant, usage_marker);
         self.dltx_queues[ts as usize - 1].push(elem);
     }
@@ -1156,7 +1299,6 @@ impl BsChannelScheduler {
             ts,
             addr
         );
-        self.pdch_note_uplink(ts, addr.ssi);
         let elem = DlSchedElem::RandomAccessAck(addr);
         self.dltx_queues[ts as usize - 1].push(elem);
     }
@@ -1171,6 +1313,239 @@ impl BsChannelScheduler {
             addr
         );
         self.dltx_queues[ts as usize - 1].push(DlSchedElem::GrantRandomAccessAck(addr));
+    }
+
+    /// Takes note of what an uplink block received in the slot `at` says about capacity: its
+    /// reservation requirement, or that it has none. Returns false if the sender has nothing to do
+    /// with a packet data channel there; its requirement is then for [`Self::ul_process_cap_req`]. On
+    /// a packet data channel it is answered when the next downlink slot is built, see
+    /// [`Self::pdch_grant_capacity`]. An MS that has been told to leave gets nothing more.
+    pub fn pdch_note_capacity(
+        &mut self,
+        at: TdmaTime,
+        addr: TetraAddress,
+        requirement: Option<ReservationRequirement>,
+        fragmented: bool,
+        random_access: bool,
+    ) -> bool {
+        let Some(m) = self.pdch_ms.iter_mut().find(|m| m.ssi == addr.ssi && m.ts == at.t) else {
+            return false;
+        };
+        m.asks = Some(match requirement {
+            Some(requirement) => PdchAsks::Capacity {
+                addr,
+                requirement,
+                fragmented,
+                random_access,
+            },
+            None => PdchAsks::Nothing,
+        });
+        true
+    }
+
+    /// Answers what the MSs on a packet data channel asked for, with grants that go out in the
+    /// downlink slot `ts`, which is about to be built. A grant is counted from the slot it goes out
+    /// in, so it is only given if there is room for it there; the others wait for the next frame.
+    ///
+    /// An MS sends one advanced link segment per slot and says in each how much it still has to
+    /// send in total, "irrespective of whether or not the MS has already been granted some future
+    /// slots" (TS 100 392-2 clause 23.5.2.1 note 1). So the slots it still has are counted, and it
+    /// gets the run of slots that starts first, even if that is less than it needs.
+    fn pdch_grant_capacity(&mut self, ts: TdmaTime) {
+        if ts.f == 18 {
+            return;
+        }
+        let asking: Vec<(u32, PdchAsks)> = self
+            .pdch_ms
+            .iter()
+            .filter(|m| m.ts == ts.t && m.stay == PdchStay::OnChannel)
+            .filter_map(|m| m.asks.map(|asks| (m.ssi, asks)))
+            .collect();
+        // What an MS had when it went back to random access is taken back once. If it has to wait for
+        // an answer, it keeps what it is given in the meantime.
+        for m in self.pdch_ms.iter_mut().filter(|m| m.ts == ts.t) {
+            if let Some(PdchAsks::Capacity { random_access, .. }) = &mut m.asks {
+                *random_access = false;
+            }
+        }
+
+        let mut room = SCH_F_CAP;
+        // A slot has room for one encrypted PDU (TS 100 392-7 clause 6.4.2.2)
+        let mut encrypted = false;
+        let mut granting = Vec::new();
+        for (ssi, asks) in asking {
+            let answered = match asks {
+                PdchAsks::Nothing => {
+                    self.ul_take_back_slots(ts, ssi);
+                    true
+                }
+                PdchAsks::Capacity {
+                    addr,
+                    requirement,
+                    fragmented,
+                    random_access,
+                } => {
+                    if random_access {
+                        self.ul_take_back_slots(ts, ssi);
+                    }
+                    let has = self.ul_slots_granted_from(ts, ssi);
+                    let needs = match requirement {
+                        ReservationRequirement::Req1Subslot => 1,
+                        _ => requirement.to_req_slotcount(),
+                    };
+                    let wanted = if fragmented { needs } else { needs.saturating_sub(has).min(PDCH_MAX_GRANT_SLOTS) };
+                    if wanted == 0 || (has > 1 && !fragmented) {
+                        tracing::debug!("pdch_grant_capacity: {} asks for {:?} and still has {} slots", addr, requirement, has);
+                        true
+                    } else {
+                        // The grant goes into the MS's next PDU, if both fit in what is left of the slot
+                        let queue = &self.dltx_queues[ts.t as usize - 1];
+                        let next = queue.iter().position(|e| matches!(e, DlSchedElem::Resource(pdu, ..) if pdu.addr.is_some_and(|a| a.ssi == ssi)));
+                        let with_next = next.and_then(|i| match &queue[i] {
+                            DlSchedElem::Resource(pdu, sdu, _) if !(encrypted && pdu.encryption_mode != 0) => {
+                                Some((i, pdu.compute_header_len() + SLOT_GRANT_LEN + sdu.get_len_remaining()))
+                            }
+                            _ => None,
+                        });
+                        let (carrier, len) = match with_next.filter(|&(_, len)| len <= room) {
+                            Some((i, len)) => (Some(i), len),
+                            None => (None, Self::dl_make_minimal_resource(&addr, None, false).compute_header_len() + SLOT_GRANT_LEN),
+                        };
+                        let grant = if len <= room { self.pdch_grant(ts, addr, requirement, wanted, fragmented) } else { None };
+                        match grant {
+                            Some(grant) => {
+                                tracing::debug!("pdch_grant_capacity: {} asks for {:?}, has {}, gets {:?}", addr, requirement, has, grant);
+                                let mut elem = match carrier {
+                                    Some(i) => self.dltx_queues[ts.t as usize - 1].remove(i),
+                                    None => DlSchedElem::Resource(Self::dl_make_minimal_resource(&addr, None, false), BitBuffer::new(0), None),
+                                };
+                                if let DlSchedElem::Resource(pdu, ..) = &mut elem {
+                                    pdu.slot_granting_element = Some(grant);
+                                    encrypted |= pdu.encryption_mode != 0;
+                                }
+                                granting.push(elem);
+                                room = room.saturating_sub(len.div_ceil(8) * 8);
+                                true
+                            }
+                            None => false,
+                        }
+                    }
+                }
+            };
+            if answered && let Some(m) = self.pdch_ms.iter_mut().find(|m| m.ssi == ssi) {
+                m.asks = None;
+            }
+        }
+        self.dltx_queues[ts.t as usize - 1].splice(0..0, granting);
+    }
+
+    /// Reserves up to `wanted` uplink slots on a packet data channel and returns the grant for them,
+    /// which has to go out in the downlink slot `ts`. None if there are none within reach.
+    fn pdch_grant(
+        &mut self,
+        ts: TdmaTime,
+        addr: TetraAddress,
+        requirement: ReservationRequirement,
+        wanted: usize,
+        in_full: bool,
+    ) -> Option<BasicSlotgrant> {
+        let (delay, slots, subslot) = if requirement == ReservationRequirement::Req1Subslot {
+            let (delay, slot) = self.pdch_find_subslot(ts, MAX_GRANTING_DELAY_OPPORTUNITIES)?;
+            (delay, vec![slot], true)
+        } else {
+            let (delay, slots) = self.pdch_find_slots(ts, wanted, in_full)?;
+            (delay, slots, false)
+        };
+        Some(self.pdch_reserve(addr.ssi, delay, slots, subslot))
+    }
+
+    /// Reserves uplink slots, or a subslot, on a packet data channel and builds the grant for them.
+    fn pdch_reserve(&mut self, ssi: u32, delay: usize, slots: Vec<TdmaTime>, subslot: bool) -> BasicSlotgrant {
+        let num_slots = slots.len();
+        let capacity_allocation = match self.ul_reserve_grant(ssi, slots, subslot, None) {
+            1 => BasicSlotgrantCapAlloc::FirstSubslotGranted,
+            2 => BasicSlotgrantCapAlloc::SecondSubslotGranted,
+            _ => BasicSlotgrantCapAlloc::from_req_slotcount(num_slots),
+        };
+        let granting_delay = match delay {
+            0 => BasicSlotgrantGrantingDelay::CapAllocAtNextOpportunity,
+            n => BasicSlotgrantGrantingDelay::DelayNOpportunities(n as u8),
+        };
+        BasicSlotgrant {
+            capacity_allocation,
+            granting_delay,
+        }
+    }
+
+    /// The first run of free uplink slots on a packet data channel for a grant that goes out in the
+    /// downlink slot `ts`, with its granting delay. The run has at most `wanted` slots and a length
+    /// that a grant can name (clause 21.5.6); `in_full`, it has all of them. If several MSs are on
+    /// the channel, one slot stays free after a reserved one, where the others can ask for capacity
+    /// by random access.
+    fn pdch_find_slots(&self, ts: TdmaTime, wanted: usize, in_full: bool) -> Option<(usize, Vec<TdmaTime>)> {
+        let reserved = |slot: TdmaTime| self.ul_slot_is_reserved(slot);
+        let shared = self.pdch_ms.iter().filter(|m| m.ts == ts.t && m.stay == PdchStay::OnChannel).count() > 1;
+
+        let mut delay = 0;
+        let mut run: Vec<TdmaTime> = Vec::with_capacity(wanted);
+        for frame in 0..MACSCHED_NUM_FRAMES as i32 - 1 {
+            let slot = ts.add_timeslots(frame * 4);
+            // Frame 18 is left out as everywhere, but counts for the delay (clause 23.5.2.2.2)
+            let usable = slot.f != 18 && !reserved(slot) && !(shared && run.is_empty() && reserved(slot.add_timeslots(-4)));
+            if usable {
+                run.push(slot);
+                if run.len() == wanted {
+                    break;
+                }
+            } else {
+                if !run.is_empty() && !in_full {
+                    break;
+                }
+                delay += run.len() + 1;
+                run.clear();
+            }
+        }
+        if !in_full {
+            run.truncate([8, 6, 5, 4, 3, 2, 1].into_iter().find(|&n| n <= run.len())?);
+        } else if run.len() < wanted {
+            return None;
+        }
+        (delay <= MAX_GRANTING_DELAY_OPPORTUNITIES).then_some((delay, run))
+    }
+
+    /// The first free uplink subslot on a packet data channel for a grant that goes out in the
+    /// downlink slot `ts`, with its granting delay, which is at most `max_delay`.
+    fn pdch_find_subslot(&self, ts: TdmaTime, max_delay: usize) -> Option<(usize, TdmaTime)> {
+        (0..=max_delay).map(|delay| (delay, ts.add_timeslots(delay as i32 * 4))).find(|(_, slot)| {
+            let sched = &self.ulsched[slot.t as usize - 1][self.ul_ts_to_sched_index(slot)];
+            slot.f != 18 && (sched.ul1.is_none() || sched.ul2.is_none())
+        })
+    }
+
+    /// How many uplink slots are reserved for `ssi` from the slot `first` on.
+    fn ul_slots_granted_from(&self, first: TdmaTime, ssi: u32) -> usize {
+        (0..MACSCHED_NUM_FRAMES as i32 - 1)
+            .map(|frame| first.add_timeslots(frame * 4))
+            .map(|slot| &self.ulsched[slot.t as usize - 1][self.ul_ts_to_sched_index(&slot)])
+            .filter(|sched| sched.ul1 == Some(ssi) || sched.ul2 == Some(ssi))
+            .count()
+    }
+
+    /// Takes the uplink slots that are reserved for `ssi` from the slot `first` on back.
+    fn ul_take_back_slots(&mut self, first: TdmaTime, ssi: u32) {
+        for frame in 0..MACSCHED_NUM_FRAMES as i32 - 1 {
+            let slot = first.add_timeslots(frame * 4);
+            let index = self.ul_ts_to_sched_index(&slot);
+            let sched = &mut self.ulsched[slot.t as usize - 1][index];
+            if sched.ul2 == Some(ssi) {
+                sched.ul2 = None;
+            }
+            // A first subslot stays reserved as long as the second is somebody else's
+            if sched.ul1 == Some(ssi) && sched.ul2.is_none() {
+                sched.ul1 = None;
+                sched.usage_marker = None;
+            }
+        }
     }
 
     /// True when the uplink slot at `ts` is reserved for a radio (granted signalling).
@@ -1484,8 +1859,7 @@ impl BsChannelScheduler {
         // AACH then carries the call's usage marker, which sends an MS on the PDCH back to the MCCH.
         if (1..=4).contains(&circuit.ts) {
             self.hangtime[circuit.ts as usize - 1] = false;
-            let ts = circuit.ts;
-            self.pdch_ms.retain(|m| m.ts != ts);
+            self.pdch_give_up_timeslot(circuit.ts);
         }
         self.circuits.create_circuit(dir, circuit);
     }
@@ -1738,12 +2112,29 @@ impl BsChannelScheduler {
                             unimplemented_log!("finalize_ts_for_tick: Broadcast scheduling not implemented");
                         }
 
-                        DlSchedElem::Resource(pdu, sdu, tx_reporter) => {
+                        DlSchedElem::Resource(mut pdu, sdu, tx_reporter) => {
+                            if self.is_pdch(ts.t) {
+                                let room = buf_opt.as_ref().map_or(SCH_F_CAP, |buf: &BitBuffer| buf.get_len_remaining());
+                                if room < SCH_F_CAP && pdu.compute_header_len() + sdu.get_len_remaining() > room && is_al_data(&sdu) {
+                                    // A segment of the advanced link is not fragmented: it is made to
+                                    // fit a slot of its own (clause 22.3.3.2.3)
+                                    self.dltx_next_slot_queue.push(DlSchedElem::Resource(pdu, sdu, tx_reporter));
+                                    continue;
+                                }
+                                let waits = pdu.encryption_mode != 0 && slot_cipher.as_ref().is_none_or(|c| c.used);
+                                if !waits {
+                                    self.pdch_grant_answer(ts, &mut pdu, &sdu, room);
+                                }
+                            }
                             // Allocate bitbuf if not already done
                             let mut buf = buf_opt.unwrap_or_else(|| BitBuffer::new(SCH_F_CAP));
                             // Create fragger, either to send the whole PDU or to start fragmentation
                             let mut fragger = BsFragger::new(pdu, sdu, tx_reporter);
-                            if fragger.get_next_chunk_ciphered(&mut buf, slot_cipher.as_mut()).needs_retry() {
+                            let status = fragger.get_next_chunk_ciphered(&mut buf, slot_cipher.as_mut());
+                            if status.is_complete() && let Some(ssi) = fragger.allocates_channel_to() {
+                                self.pdch_allocation_sent(ssi, ts);
+                            }
+                            if status.needs_retry() {
                                 // Fragmentation was started and we have more chunks to send
                                 // Enqueue fragger with remaining data for retrieval next frame
                                 self.dl_enqueue_tma_frag_next_frame(fragger);
@@ -1754,7 +2145,11 @@ impl BsChannelScheduler {
                         DlSchedElem::FragBuf(mut fragger) => {
                             // Allocate bitbuf if not already done
                             let mut buf = buf_opt.unwrap_or_else(|| BitBuffer::new(SCH_F_CAP));
-                            if fragger.get_next_chunk_ciphered(&mut buf, slot_cipher.as_mut()).needs_retry() {
+                            let status = fragger.get_next_chunk_ciphered(&mut buf, slot_cipher.as_mut());
+                            if status.is_complete() && let Some(ssi) = fragger.allocates_channel_to() {
+                                self.pdch_allocation_sent(ssi, ts);
+                            }
+                            if status.needs_retry() {
                                 // Fragmentation was continued and we still have more chunks to send
                                 // Re-enqueue fragger with remaining data for retrieval next frame
                                 self.dl_enqueue_tma_frag_next_frame(fragger);
@@ -1808,6 +2203,27 @@ impl BsChannelScheduler {
     /// - tch_block: speech/silence (274 bits)
     /// - stch_block: STCH signaling (124 bits) for FACCH stealing (EN 300 392-2, clause 23.5)
     /// Also reports transmission, if a TxReporter was attached to the DlSchedElem::Stealing element
+    /// Adds a subslot for the answer to a PDU that goes out in the downlink slot `ts` of a packet
+    /// data channel and is acknowledged on layer 2, if it still fits in the `room` left there (TS
+    /// 100 392-2 clause 23.5.2.2.1 b). The MS would otherwise have to ask for it by random access,
+    /// so only a subslot that comes soon is worth it, and none if the MS has slots anyway.
+    fn pdch_grant_answer(&mut self, ts: TdmaTime, pdu: &mut MacResource, sdu: &BitBuffer, room: usize) {
+        const MAX_DELAY: usize = 2;
+        let Some(addr) = pdu.addr.filter(|a| a.ssi_type != SsiType::Gssi) else {
+            return;
+        };
+        if pdu.slot_granting_element.is_some()
+            || !awaits_l2_answer(sdu)
+            || pdu.compute_header_len() + SLOT_GRANT_LEN + sdu.get_len_remaining() > room
+            || self.ul_slots_granted_from(ts, addr.ssi) > 0
+        {
+            return;
+        }
+        if let Some((delay, slot)) = self.pdch_find_subslot(ts, MAX_DELAY) {
+            pdu.slot_granting_element = Some(self.pdch_reserve(addr.ssi, delay, vec![slot], true));
+        }
+    }
+
     fn dl_build_traffic_block(&mut self, ts: TdmaTime) -> (BitBuffer, Option<BitBuffer>, Option<BitBuffer>) {
         // Get speech data or silence
         let mut tch_buf = if let Some(block) = self.circuits.take_block(self.carrier_num, ts.t) {
@@ -1931,6 +2347,17 @@ impl BsChannelScheduler {
 
         // Return grants first
         if let Some(i) = q.iter().position(|e| matches!(e, DlSchedElem::Grant(..))) {
+            return Some(q.remove(i));
+        }
+
+        // On a packet data channel a grant is counted from the slot that is being built, and the
+        // PDU that carries it has been chosen to fit. It may interrupt a fragmented message (TS 100
+        // 392-2 clause 23.4.2.1.1).
+        if self.pdch_ms.iter().any(|m| m.ts == ts.t)
+            && let Some(i) = q
+                .iter()
+                .position(|e| matches!(e, DlSchedElem::Resource(pdu, ..) if pdu.slot_granting_element.is_some()))
+        {
             return Some(q.remove(i));
         }
 
@@ -2103,6 +2530,9 @@ impl BsChannelScheduler {
                 }
             }
         } else {
+            if self.is_pdch(ts.t) {
+                self.pdch_grant_capacity(ts);
+            }
             self.dl_integrate_sched_elems_for_timeslot(ts);
 
             let buf = self.dl_build_block_from_signalling_schedule(ts);
@@ -2241,6 +2671,7 @@ impl BsChannelScheduler {
         // be re-issued. (If a reservation extends over multiple frames this
         // gets called once per consumed slot pair, which is correct.)
         self.clear_ul_schedule_for_tx_time(ts);
+        self.pdch_release_leaving(ts.t);
 
         // tracing::warn!("end finalize");
         // self.dump_ul_schedule_full(true);
@@ -2329,9 +2760,11 @@ impl BsChannelScheduler {
                         // AssignedOnly (Header 2) allows random access for MSs on
                         // the assigned channel while blocking common control MSs.
                         aach.ul_usage = AccessAssignUlUsage::AssignedOnly;
+                        // Slots granted on a packet data channel are marked as reserved, which keeps
+                        // the other MSs there from random access in them (clause 23.5.2.2.7).
                         aach.f2_af = Some(AccessField {
                             access_code: 0,
-                            base_frame_len: 4,
+                            base_frame_len: if is_pdch && self.ul_slot_is_reserved(ts) { 0 } else { 4 },
                         });
                     } else {
                         aach.dl_usage = if let Some(usage) = dl_traffic_usage {
@@ -2398,7 +2831,35 @@ impl BsChannelScheduler {
         }
     }
 
+    /// True while an MS may still listen to packet data on this timeslot, also shortly after the last
+    /// one was released.
+    fn pdch_has_listeners(&self, ts: u8) -> bool {
+        self.pdch_ms.iter().any(|m| m.ts == ts)
+    }
+
     fn generate_default_blks(&self, ts: TdmaTime) -> TmvUnitdataReq {
+        // An MS on an assigned channel does not receive the AACH in a slot with BSCH, except for the
+        // one in frame 18 that is mandatory on every channel (TS 100 392-2 clause 9.5.1b, note).
+        // An idle slot of the packet data channel is a normal burst: null PDUs in frames 1 to 17,
+        // and SCH/HD in frame 18.
+        if self.pdch_has_listeners(ts.t) {
+            if ts.f != 18 {
+                return TmvUnitdataReq {
+                    logical_channel: LogicalChannel::SchF,
+                    mac_block: self.generate_hangtime_idle_schf(),
+                    scrambling_code: self.scrambling_code,
+                };
+            }
+            if (ts.m + ts.t) % 4 != 3 {
+                let mut buf = BitBuffer::new(SCH_HD_CAP);
+                MacResource::null_pdu().to_bitbuf(&mut buf);
+                return TmvUnitdataReq {
+                    logical_channel: LogicalChannel::SchHd,
+                    mac_block: buf,
+                    scrambling_code: self.scrambling_code,
+                };
+            }
+        }
         match (ts.f, ts.t) {
             (1..=17, 1) => {
                 // Primary TS1 alternates between SCH/HD+BNCH and SCH/F null.
@@ -3489,7 +3950,7 @@ mod tests {
         assert_eq!(sched.pdch_of(PDCH_MS.ssi), Some(4), "still held one frame before the limit");
 
         // Heard on the PDCH: the hold starts again.
-        sched.dl_enqueue_random_access_ack(4, PDCH_MS);
+        sched.pdch_note_uplink(TdmaTime { t: 4, f: 2, m: 1, h: 0 }, PDCH_MS.ssi, true);
         for _ in 0..PDCH_HOLD_FRAMES - 1 {
             sched.pdch_age_one_frame();
         }
@@ -3497,7 +3958,7 @@ mod tests {
 
         sched.pdch_age_one_frame();
         assert_eq!(sched.pdch_of(PDCH_MS.ssi), None, "lapsed after a full hold with no uplink");
-        assert!(!sched.is_pdch(4));
+        assert_eq!(sched.take_pdch_left(), [PDCH_MS.ssi]);
     }
 
     #[test]
@@ -3505,18 +3966,15 @@ mod tests {
         let mut sched = get_testing_slotter();
         sched.pdch_join(4, PDCH_MS.ssi);
 
-        // Straight after the move, an MCCH uplink is one that crossed with the allocation.
-        sched.dl_enqueue_random_access_ack(1, PDCH_MS);
+        // Until the allocation has gone out, an MCCH uplink is one that crossed with it.
+        sched.pdch_note_uplink(TdmaTime { t: 1, f: 2, m: 1, h: 0 }, PDCH_MS.ssi, true);
         assert_eq!(sched.pdch_of(PDCH_MS.ssi), Some(4));
 
-        for _ in 0..PDCH_MOVE_GRACE_FRAMES {
-            sched.pdch_age_one_frame();
-        }
-        // Heard on its PDCH just before falling back: the grace runs from the move, not from that.
-        sched.dl_enqueue_random_access_ack(4, PDCH_MS);
-        sched.pdch_age_one_frame();
-        sched.dl_enqueue_random_access_ack(1, PDCH_MS);
-        assert_eq!(sched.pdch_of(PDCH_MS.ssi), None, "once settled, an MCCH uplink means it went back");
+        sched.pdch_allocation_sent(PDCH_MS.ssi, TdmaTime { t: 1, f: 2, m: 1, h: 0 });
+        sched.pdch_note_uplink(TdmaTime { t: 4, f: 3, m: 1, h: 0 }, PDCH_MS.ssi, true);
+        sched.pdch_note_uplink(TdmaTime { t: 1, f: 4, m: 1, h: 0 }, PDCH_MS.ssi, true);
+        assert_eq!(sched.pdch_of(PDCH_MS.ssi), None, "once the allocation is out, an MCCH uplink means it went back");
+        assert_eq!(sched.take_pdch_left(), [PDCH_MS.ssi]);
     }
 
     #[test]

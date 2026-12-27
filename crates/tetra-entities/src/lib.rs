@@ -13,6 +13,7 @@ pub mod messagerouter;
 pub mod mle;
 pub mod mm;
 pub mod phy;
+pub mod packet_data;
 pub mod sndcp;
 pub mod radio_directory;
 pub mod sds_e2ee;

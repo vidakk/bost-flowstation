@@ -1027,6 +1027,12 @@ impl SharedConfig {
         }
     }
 
+    /// What the WAP gateway shows: as set on the dashboard since the start, otherwise as in the config.
+    pub fn effective_wap_page(&self) -> crate::bluestation::CfgWapPage {
+        let changed = self.state_read().wap_page_override.clone();
+        changed.unwrap_or_else(|| self.config().cell.wap_page.clone())
+    }
+
     /// Effective SDS DGNA control settings: the dashboard runtime override if present,
     /// otherwise `[dgna_sds]`.
     pub fn effective_dgna_sds(&self) -> crate::bluestation::CfgDgnaSds {
