@@ -230,6 +230,17 @@ works at once, without a restart.
   the station loads that page over its own internet connection and passes on
   **text, links and forms**. Links and forms of such a page lead on to any web
   site, and so do redirects.
+- The links and forms of such a page have the real web addresses in them. The
+  browser takes the page for one of that web site, so a short path would lead to
+  the web site and not to the station. `Home`, `Retry`, `Station` and the links
+  to the next part name the gateway address. An address of more than 200
+  characters is replaced by a short one at the gateway.
+- With the switch off, the station answers a typed address with "Web addresses
+  are switched off on this station" and a `Home` link.
+- The browser is told not to keep any page of the station, the status page
+  included. A version before this one did not say so for the status and help
+  pages: if a typed address still shows the start page of the station, clear the
+  cache of the browser in the radio once.
 - With the switch on, the links and forms of every other web page lead on to
   other web sites too: those of the page you chose, of a site the Brew server
   links to, and the results of a search. Such a link is followed like a typed

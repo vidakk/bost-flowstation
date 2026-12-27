@@ -70,6 +70,8 @@ pub enum LoadError {
     NoPages,
     /// The address belongs to a private network
     Private,
+    /// The radios may not open web addresses
+    SwitchedOff,
     Busy,
 }
 
@@ -84,6 +86,7 @@ impl fmt::Display for LoadError {
             LoadError::PictureTooLarge => write!(f, "Picture too large"),
             LoadError::NoPages => write!(f, "No WAP pages on the Brew server"),
             LoadError::Private => write!(f, "Address not allowed"),
+            LoadError::SwitchedOff => write!(f, "Web addresses are switched off on this station"),
             LoadError::Busy => write!(f, "Too many requests"),
         }
     }
@@ -104,8 +107,9 @@ pub struct Source {
     login: Option<Login>,
     /// An address that was typed in on the radio, and what it leads to
     typed: bool,
-    /// The radios may open any web site of the internet, so a link may lead to another one
-    open: bool,
+    /// The radios may open any web site of the internet, so a link may lead to another one: the address
+    /// of the gateway, which tells a web address from a page of the station
+    open: Option<Ipv4Addr>,
 }
 
 impl Source {
@@ -115,26 +119,34 @@ impl Source {
             start,
             login: None,
             typed: false,
-            open: false,
+            open: None,
         }
     }
 
     /// A page whose address was typed in on the radio. Its links lead to any web site of the internet,
-    /// never into the network of the station.
-    pub fn typed(start: Url) -> Source {
+    /// never into the network of the station. The browser takes such a page for one of `start`, not of
+    /// the gateway at `gateway`.
+    pub fn typed(start: Url, gateway: Ipv4Addr) -> Source {
         Source {
             start,
             login: None,
             typed: true,
-            open: true,
+            open: Some(gateway),
         }
     }
 
     /// With the switch for web addresses on, a link of a web page may lead to another web site of the
-    /// internet, and so may a redirect. Never into the network of the station.
-    pub fn open_web(mut self, is_open: bool) -> Source {
-        self.open = is_open || self.typed;
+    /// internet, and so may a redirect. Never into the network of the station. `gateway`: its address,
+    /// with the switch on.
+    pub fn open_web(mut self, gateway: Option<Ipv4Addr>) -> Source {
+        self.open = self.open.or(gateway);
         self
+    }
+
+    /// What goes in front of a path of the station. The browser completes a path with the address of the
+    /// page it shows, and for a page that was typed in that is the web site.
+    fn station(&self) -> String {
+        self.open.filter(|_| self.typed).map_or_else(String::new, station_address)
     }
 
     /// The pages of the Brew server for the radio `issi`. `None` without a login there.
@@ -150,7 +162,7 @@ impl Source {
                 issi,
             }),
             typed: false,
-            open: false,
+            open: None,
         })
     }
 
@@ -320,8 +332,23 @@ fn path_only(uri: &str) -> &str {
     }
 }
 
+fn station_address(gateway: Ipv4Addr) -> String {
+    format!("http://{gateway}")
+}
+
+/// Whether `uri` names another host than the gateway `gateway`. A path of the station may have an
+/// address in what a form sends with it.
+pub fn is_elsewhere(uri: &str, gateway: Ipv4Addr) -> bool {
+    let uri = uri.trim();
+    let is_scheme = |scheme: &str| !scheme.is_empty() && scheme.chars().all(|c| c.is_ascii_alphanumeric());
+    let is_gateway = |url: Url| url.host_str().and_then(|host| host.parse().ok()) == Some(gateway);
+    uri.split_once("://").is_some_and(|(scheme, _)| is_scheme(scheme)) && !Url::parse(uri).is_ok_and(is_gateway)
+}
+
 /// Longest address that a radio may ask for
 const TYPED_MAX: usize = 300;
+/// Longest web address that a link has as it is. A longer one would fill the page, and gets a short path.
+const LINK_MAX: usize = 200;
 
 /// The address of a web page that was typed in on the radio: a request for a host that is not the
 /// gateway `gateway` itself. The URI of a Get (WAP-230-WSP clause 8.2.3.1) is the whole address in what
@@ -332,14 +359,22 @@ pub fn typed_address(uri: &str, gateway: Ipv4Addr) -> Option<Url> {
     if uri.len() > TYPED_MAX || uri.chars().any(|c| c.is_control() || c.is_whitespace()) {
         return None;
     }
-    if !uri.contains("://") {
+    if !is_elsewhere(uri, gateway) {
         return None;
     }
     let url = Url::parse(uri).ok()?;
-    let host = url.host_str()?.trim_matches(['[', ']']);
-    let is_gateway = host.parse::<IpAddr>().is_ok_and(|ip| ip == IpAddr::V4(gateway));
     let is_plain = url.username().is_empty() && url.password().is_none();
-    (matches!(url.scheme(), "http" | "https") && !is_gateway && is_plain).then_some(url)
+    (matches!(url.scheme(), "http" | "https") && url.has_host() && is_plain).then_some(url)
+}
+
+/// `url` as the target of a link that the radio then asks for like a typed address. `None` if it would
+/// not be taken as one, or is too long.
+fn web_link(url: &Url, gateway: Ipv4Addr, markup: Markup) -> Option<String> {
+    typed_address(url.as_str(), gateway)?;
+    let link = escape(url.as_str());
+    // In WML a single dollar sign starts a variable (WAP-191-WML clause 10.3.3)
+    let link = if markup == Markup::Xhtml { link } else { link.replace('$', "$$") };
+    (link.len() <= LINK_MAX).then_some(link)
 }
 
 /// The status page of the station itself, which stays available next to the operator's page
@@ -402,7 +437,8 @@ impl WebGateway {
             .find(path_only(uri))
             .filter(|(link, ..)| link.start == *start && link.typed == source.typed && (source.is_brew_page(&link.url) || same_site(&link.site, &link.url)))
             .map_or_else(
-                || (start.clone(), start.clone(), 0, None),
+                // The form of a page that was typed in sends to the web address itself
+                || (start.clone(), start.clone(), 0, sent.filter(|_| source.typed).map(<[u8]>::to_vec)),
                 |(link, page, query)| {
                     // What a form sends with GET takes the place of the query of its address, as a
                     // browser does it
@@ -433,7 +469,7 @@ impl WebGateway {
             let (site, url, sent) = (target.site.clone(), target.key.url.clone(), target.key.sent.clone());
             // The operator of the station has chosen the address of the web page. A link comes from
             // whoever writes the pages of the Brew server, a typed address from whoever holds the radio.
-            let (is_linked, any_site) = (source.login.is_some() || source.typed, source.open);
+            let (is_linked, any_site) = (source.login.is_some() || source.typed, source.open.is_some());
             let is_allowed = self.allowed();
             // A browser of WAP 1 takes none of what the server builds for a radio, and no pictures
             let picture = if markup == Markup::Xhtml { room.picture } else { 0 };
@@ -545,7 +581,7 @@ impl WebGateway {
         };
         let links = &mut self.links;
         let (start, site) = (&source.start, &target.site);
-        let (is_typed, is_open) = (source.typed, source.open);
+        let (is_typed, station) = (source.typed, source.station());
         let is_brew_page = target.key.issi.is_some();
         // Every page tells the browser not to keep it, which comes out of the same answer. A browser
         // that keeps one shows it again without asking, for days, and its links lead nowhere once the
@@ -560,7 +596,10 @@ impl WebGateway {
             } else if is_picture {
                 // Those of web sites are too large
                 None
-            } else if is_brew_page || is_typed {
+            } else if is_typed {
+                let link = source.open.and_then(|gateway| web_link(url, gateway, markup));
+                Some(link.unwrap_or_else(|| format!("{station}{}", links.path(url, url, source))))
+            } else if is_brew_page {
                 // A web site of its own
                 matches!(url.scheme(), "http" | "https").then(|| links.path(url, url, source))
             } else if same_site(site, url) {
@@ -568,8 +607,8 @@ impl WebGateway {
             } else {
                 // With the switch for web addresses on, a link to another web site is followed like an
                 // address that was typed in: the switch decides at the time the radio asks for it
-                let is_web = matches!(url.scheme(), "http" | "https");
-                (is_open && is_web).then(|| links.path(url, url, &Source::typed(url.clone())))
+                let gateway = source.open.filter(|_| matches!(url.scheme(), "http" | "https"))?;
+                web_link(url, gateway, markup).or_else(|| Some(links.path(url, url, &Source::typed(url.clone(), gateway))))
             }
         };
         // A page that the Brew server has built for the radio goes out with its own markup, if it fits.
@@ -583,10 +622,11 @@ impl WebGateway {
         }
         // A deck of WML as text has more around it than a page of XHTML. In its binary form it is never
         // larger than the page of XHTML with the same content.
-        let frame = FRAME_OCTETS + if markup == Markup::Wml { wml::TEXT_FRAME_OCTETS - XHTML_FRAME_OCTETS } else { 0 };
+        // The links at the end are up to three: back, on and home.
+        let frame = FRAME_OCTETS + 3 * station.len() + if markup == Markup::Wml { wml::TEXT_FRAME_OCTETS - XHTML_FRAME_OCTETS } else { 0 };
         let pages = document.paginate_as(max.saturating_sub(frame), markup != Markup::Xhtml, path_of);
         let index = target.page.min(pages.len() - 1);
-        let own = links.path_of_answer(&target.key.url, site, source, target.key.sent.as_deref());
+        let own = format!("{station}{}", links.path_of_answer(&target.key.url, site, source, target.key.sent.as_deref()));
         let mut nav = Vec::new();
         if index > 0 {
             nav.push(format!("<a href=\"{own}/{}\">&lt;&lt;</a>", index - 1));
@@ -601,7 +641,7 @@ impl WebGateway {
         let has_menu = is_brew_page && index + 1 == pages.len();
         // From a typed address it is the way back to the pages of the station
         if (target.key.url != *start || index > 0 || is_typed) && !has_menu {
-            nav.push("<a href=\"/\">Home</a>".to_string());
+            nav.push(format!("<a href=\"{station}/\">Home</a>"));
         }
         let text = if pages[index].is_empty() { "(empty page)" } else { &pages[index] };
         let line = if nav.is_empty() { "" } else { "<br/>" };
@@ -610,11 +650,17 @@ impl WebGateway {
 
     fn failure(&mut self, source: &Source, target: &Target, error: &LoadError, markup: Markup) -> Reply {
         let retry = self.links.path_of_answer(&target.key.url, &target.site, source, target.key.sent.as_deref());
+        let station = source.station();
         let error: String = escape(&error.to_string()).replace('$', "").chars().take(100).collect();
         // From a page behind the first one that is the way back; the first one itself is the one to try again
-        let home = if target.key.url == source.start && !source.typed { "" } else { "<a href=\"/\">Home</a> " };
-        let content = format!("Page not available<br/>{error}<br/><a href=\"{retry}\">Retry</a> {home}<a href=\"/status.wml?s=1\">Station</a>");
+        let home = if target.key.url == source.start && !source.typed { String::new() } else { format!("<a href=\"{station}/\">Home</a> ") };
+        let content = format!("Page not available<br/>{error}<br/><a href=\"{station}{retry}\">Retry</a> {home}<a href=\"{station}/status.wml?s=1\">Station</a>");
         Reply::framed(&content, markup)
+    }
+
+    /// The answer to a request for another host that the station does not take on
+    pub fn refusal(&self, error: &LoadError, gateway: Ipv4Addr, asked: Option<Markup>) -> Reply {
+        Reply::framed(&format!("{error}<br/><a href=\"{}/\">Home</a>", station_address(gateway)), self.markup(asked))
     }
 }
 
@@ -794,6 +840,7 @@ mod tests {
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     const MAX: usize = 541;
+    const GATEWAY: Ipv4Addr = Ipv4Addr::new(10, 0, 0, 1);
 
     /// A web server that answers the path with `reply(path)`: status line and headers, then the body
     fn serve(reply: impl Fn(&str) -> (String, Vec<u8>) + Send + 'static) -> (Url, Arc<AtomicUsize>) {
@@ -1590,7 +1637,7 @@ mod tests {
 
     #[test]
     fn typed_address_is_told_from_the_pages_of_the_station() {
-        let typed = |uri: &str| typed_address(uri, Ipv4Addr::new(10, 0, 0, 1)).map(|url| url.to_string());
+        let typed = |uri: &str| typed_address(uri, GATEWAY).map(|url| url.to_string());
         for (uri, url) in [
             ("http://example.org/", "http://example.org/"),
             ("http://example.org", "http://example.org/"),
@@ -1632,32 +1679,111 @@ mod tests {
             _ => html("<p>Second</p>"),
         });
         let mut web = trusting();
-        let source = Source::typed(site.clone());
+        let source = Source::typed(site.clone(), GATEWAY);
         let page = get_from(&mut web, &source, "/");
-        assert!(page.contains("Typed") && page.contains("<a href=\"/\">Home</a>") && !page.contains("<img"), "{page}");
-        // The station finds the typed address again from the path of a link
-        let two = link(&page, "Two");
-        assert_eq!(web.typed_start(&two), Some(site.clone()));
-        assert_eq!(web.typed_start(&format!("http://10.0.0.1:9200{two}/1")), Some(site.clone()));
-        assert_eq!((web.typed_start("/"), web.typed_start("/u/ffffffff")), (None, None));
-        assert!(get_from(&mut web, &source, &two).contains("Second"));
-        let other_page = get_from(&mut web, &source, &link(&page, "Other"));
-        assert!(other_page.contains("Other site") && other_page.contains("<a href=\"/\">Home</a>"), "{other_page}");
-        // The page of the operator has the same address: what the typed page links to stays out of
-        // its reach, and its own links are not those of a typed page
-        let operator = Source::web(site.clone());
-        let again = get_from(&mut web, &operator, &link(&page, "Other"));
-        assert!(again.contains("Typed") && !again.contains("Other site"), "{again}");
-        assert!(!again.contains(">Other</a>"), "another site, so it is text: {again}");
+        assert!(page.contains("Typed") && page.contains("<a href=\"http://10.0.0.1/\">Home</a>") && !page.contains("<img"), "{page}");
+        // The links have the web addresses themselves, which the radio asks for like typed ones
+        for (name, url, text) in [("Two", site.join("two").unwrap(), "Second"), ("Other", other, "Other site")] {
+            let to = link(&page, name);
+            assert_eq!(to, url.as_str());
+            let next = open_typed(&mut web, &to);
+            assert!(next.contains(text) && next.contains("<a href=\"http://10.0.0.1/\">Home</a>"), "{next}");
+        }
+        // The page of the operator has the same address, and its own links are not those of a typed page
+        let again = get_from(&mut web, &Source::web(site.clone()), "/");
+        assert!(again.contains("Typed") && !again.contains(">Other</a>"), "another site, so it is text: {again}");
         assert_eq!(web.typed_start(&link(&again, "Two")), None);
+    }
+
+    /// The page that the station answers a request for the web address `url` with
+    fn open_typed(web: &mut WebGateway, url: &str) -> String {
+        let url = typed_address(url, GATEWAY).unwrap_or_else(|| panic!("no web address: {url}"));
+        get_from(web, &Source::typed(url, GATEWAY), "/")
+    }
+
+    /// An MXP600 in the field log: after a typed address its browser completed every path with that web
+    /// site, so the ways back to the station and to further parts ended there with 404.
+    #[test]
+    fn no_link_of_a_typed_page_depends_on_the_page_the_browser_shows() {
+        let (site, _) = serve(|path| match path {
+            "/" => html(&format!("<a href=/two>Two</a><form action=/find?old=1><input name=q><input type=submit></form>{}", "word ".repeat(200))),
+            _ => ("404 Not Found".to_string(), Vec::new()),
+        });
+        let mut web = trusting();
+        let first = open_typed(&mut web, site.as_str());
+        let next = link(&first, "&gt;&gt;");
+        assert!(next.starts_with("http://10.0.0.1/u/") && next.ends_with("/1"), "{next}");
+        assert_eq!(web.typed_start(&next), Some(site.clone()), "the station finds the web site again");
+        let second = get_from(&mut web, &Source::typed(site.clone(), GATEWAY), &next);
+        assert!(second.contains("word word") && second.contains(" 2/"), "{second}");
+        let missing = open_typed(&mut web, &link(&first, "Two"));
+        assert!(missing.contains("HTTP 404") && missing.contains("<a href=\"http://10.0.0.1/status.wml?s=1\">Station</a>"), "{missing}");
+        assert_eq!(action(&first, "get"), site.join("find").unwrap().as_str());
+        let refused = web.refusal(&LoadError::SwitchedOff, GATEWAY, None);
+        assert!(refused.is_live, "or the browser shows it for the web site later on");
+        let refused = String::from_utf8(refused.body).unwrap();
+        assert!(refused.contains("switched off") && refused.contains("<a href=\"http://10.0.0.1/\">Home</a>"), "{refused}");
+        for page in [first, second, missing, refused] {
+            for to in page.split("<a href=\"").skip(1) {
+                assert!(to.starts_with("http://"), "{to}");
+            }
+        }
+    }
+
+    #[test]
+    fn form_of_a_typed_page_is_sent_to_its_web_address() {
+        let (site, _) = site_with_forms();
+        let mut web = trusting();
+        let page = open_typed(&mut web, site.as_str());
+        let found = open_typed(&mut web, &format!("{}?q=tetra", action(&page, "get")));
+        assert!(found.contains("Found q=tetra"), "{found}");
+        let rest = get_from(&mut web, &Source::typed(site.clone(), GATEWAY), &link(&page, "&gt;&gt;"));
+        let note = action(&rest, "post");
+        assert_eq!(note, site.join("note?old=1").unwrap().as_str());
+        let source = Source::typed(typed_address(&note, GATEWAY).unwrap(), GATEWAY);
+        let noted = String::from_utf8(reply_to_form(&mut web, &source, "/", b"note=hello").body).unwrap();
+        assert!(noted.contains("Noted note=hello"), "{noted}");
+        // The further parts belong to what was sent
+        let next = get_from(&mut web, &source, &link(&noted, "&gt;&gt;"));
+        assert!(next.contains("line line") && next.contains(" 2/"), "{next}");
+    }
+
+    #[test]
+    fn web_address_of_a_link_is_written_for_the_markup() {
+        let written = |url: &str, markup: Markup| web_link(&Url::parse(url).unwrap(), GATEWAY, markup);
+        let url = "https://example.org/a?b=$1&c=2";
+        assert_eq!(written(url, Markup::Xhtml).as_deref(), Some("https://example.org/a?b=$1&amp;c=2"));
+        assert_eq!(written(url, Markup::Wmlc).as_deref(), Some("https://example.org/a?b=$$1&amp;c=2"));
+        // These get a short path: the station would not take them as typed, or they fill the page
+        for url in ["http://user:secret@example.org/", "http://10.0.0.1/status.wml", &format!("http://example.org/{}", "a".repeat(LINK_MAX))] {
+            assert_eq!(written(url, Markup::Xhtml), None, "{url}");
+        }
+        let long = format!("/{}", "a".repeat(LINK_MAX));
+        let to = long.clone();
+        let (site, _) = serve(move |path| if path == "/" { html(&format!("<a href={to}>Long</a>")) } else { html(&format!("Path of {}", path.len())) });
+        let mut web = trusting();
+        let page = open_typed(&mut web, site.as_str());
+        let short = link(&page, "Long");
+        assert!(short.starts_with("http://10.0.0.1/u/"), "{short}");
+        assert!(get_from(&mut web, &Source::typed(site, GATEWAY), &short).contains(&format!("Path of {}", long.len())));
+    }
+
+    #[test]
+    fn request_for_another_host_is_told_from_a_path() {
+        for uri in ["http://example.org", "https://example.org/a", "ftp://example.org/", "http://user:secret@example.org/", "http://10.0.0.1@example.org/", "http://exa mple.org/"] {
+            assert!(is_elsewhere(uri, GATEWAY), "{uri}");
+        }
+        for uri in ["", "/", "/u/1?q=http://example.org/", "status.wml", "http://10.0.0.1", "http://10.0.0.1:9200/?h=9996", "http://10.0.0.1/u/1?q=http://example.org/"] {
+            assert!(!is_elsewhere(uri, GATEWAY), "{uri}");
+        }
     }
 
     #[test]
     fn typed_address_does_not_lead_into_the_network_of_the_station() {
         let (site, requests) = serve(|_| html("Private"));
         let mut web = WebGateway::default();
-        let page = get_from(&mut web, &Source::typed(site), "/");
-        assert!(page.contains("Address not allowed") && page.contains("<a href=\"/\">Home</a>"), "{page}");
+        let page = get_from(&mut web, &Source::typed(site, GATEWAY), "/");
+        assert!(page.contains("Address not allowed") && page.contains("<a href=\"http://10.0.0.1/\">Home</a>"), "{page}");
         assert_eq!(requests.load(Ordering::SeqCst), 0);
     }
 
@@ -1667,7 +1793,7 @@ mod tests {
         let to = target.to_string();
         let (site, _) = serve(move |_| (format!("302 Found\r\nLocation: {to}"), Vec::new()));
         let mut web = trusting();
-        assert!(get_from(&mut web, &Source::typed(site.clone()), "/").contains("Arrived"));
+        assert!(get_from(&mut web, &Source::typed(site.clone(), GATEWAY), "/").contains("Arrived"));
         // A web site that the Brew server links to stays on its own site, as before
         let Err(error) = load_linked(&site, site.clone(), None, false, |_| true) else {
             panic!("not followed");
@@ -1686,7 +1812,7 @@ mod tests {
             _ => html("<p>Next results</p>"),
         });
         let mut web = trusting();
-        let (closed, open) = (Source::web(search.clone()), Source::web(search.clone()).open_web(true));
+        let (closed, open) = (Source::web(search.clone()), Source::web(search.clone()).open_web(Some(GATEWAY)));
         // Switched off, a link to another web site is text
         let page = get_from(&mut web, &closed, "/");
         assert!(page.contains("Hit <a href=\"/u/") && !page.contains(">Hit</a>"), "{page}");
@@ -1696,13 +1822,10 @@ mod tests {
         let hit = link(&page, "Hit");
         assert!(page.contains(">Next</a>") && !page.contains(">Files</a>"), "{page}");
         // The station follows it like an address that was typed in on the radio
-        assert_eq!((web.typed_start(&hit), web.typed_start(&link(&page, "Next"))), (Some(other.clone()), None));
-        let arrived = get_from(&mut web, &Source::typed(other.clone()), &hit);
-        assert!(arrived.contains("Other site") && arrived.contains("<a href=\"/\">Home</a>"), "{arrived}");
+        assert_eq!((hit.as_str(), web.typed_start(&link(&page, "Next"))), (other.as_str(), None));
+        let arrived = open_typed(&mut web, &hit);
+        assert!(arrived.contains("Other site") && arrived.contains("<a href=\"http://10.0.0.1/\">Home</a>"), "{arrived}");
         assert!(get_from(&mut web, &open, &link(&page, "Next")).contains("Next results"));
-        // Switched off again the station does not take it as typed, and its path leads to the start
-        let again = get_from(&mut web, &closed, &hit);
-        assert!(again.contains("Results") && !again.contains("Other site"), "{again}");
         assert_eq!(other_requests.load(Ordering::SeqCst), 1);
     }
 
@@ -1712,9 +1835,10 @@ mod tests {
         let to_private = private.to_string();
         let (site, _) = serve(move |_| html(&format!("<p>Start</p><a href=\"{to_private}\">Router</a>")));
         let mut web = WebGateway::default();
-        let page = get_from(&mut web, &Source::web(site).open_web(true), "/");
-        let answer = get_from(&mut web, &Source::typed(private), &link(&page, "Router"));
-        assert!(answer.contains("Address not allowed") && answer.contains("<a href=\"/\">Home</a>"), "{answer}");
+        let page = get_from(&mut web, &Source::web(site).open_web(Some(GATEWAY)), "/");
+        assert_eq!(link(&page, "Router"), private.as_str());
+        let answer = open_typed(&mut web, private.as_str());
+        assert!(answer.contains("Address not allowed") && answer.contains("<a href=\"http://10.0.0.1/\">Home</a>"), "{answer}");
         assert_eq!(requests.load(Ordering::SeqCst), 0);
     }
 
@@ -1744,7 +1868,7 @@ mod tests {
         let page = get_from(&mut web, &closed, &link(&menu, "Web"));
         assert!(page.contains("Redirect to") && !page.contains("Arrived"), "{page}");
         let mut web = trusting();
-        let open = brew_source(&server, 2320972).open_web(true);
+        let open = brew_source(&server, 2320972).open_web(Some(GATEWAY));
         let menu = get_from(&mut web, &open, "/");
         let page = get_from(&mut web, &open, &link(&menu, "Web"));
         assert!(page.contains("Arrived"), "{page}");

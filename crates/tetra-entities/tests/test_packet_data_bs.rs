@@ -727,23 +727,30 @@ fn address_typed_on_the_radio_needs_the_switch_and_stays_out_of_the_network() {
             cell.run_until(10, Cell::all_pages_arrived);
             String::from_utf8_lossy(cell.radios[0].browser.pages.last().unwrap()).to_string()
         };
-        // Switched off, only the path counts, as before
-        assert!(ask(&mut cell, "http://192.168.1.1/").contains("Verein"));
-        assert!(ask(&mut cell, "http://192.168.1.1/status.xhtml").contains("Welcome to TETRA Voxcas"));
+        // Switched off, the station says so. A page of its own would be taken for one of that web site.
+        let home = "<a href=\"http://10.0.0.1/\">Home</a>";
+        for address in ["http://192.168.1.1/", "http://192.168.1.1/status.xhtml", "https://example.org/"] {
+            let answer = ask(&mut cell, address);
+            assert!(answer.contains("Web addresses are switched off") && answer.contains(home) && !answer.contains("Verein"), "{address}: {answer}");
+        }
         let mut page = cell.test.config.effective_wap_page();
         page.open = true;
         cell.test.config.state_write().wap_page_override = Some(page);
         // Switched on, the station asks for the page, but not in its own network
-        for address in ["http://192.168.1.1/", "http://192.168.1.1/status.xhtml", "http://127.0.0.1/u/1"] {
+        for address in ["http://192.168.1.1/", "http://192.168.1.1/status.xhtml", "http://127.0.0.1/u/1", "ftp://example.org/"] {
             let answer = ask(&mut cell, address);
-            assert!(answer.contains("Address not allowed") && answer.contains("<a href=\"/\">Home</a>"), "{address}: {answer}");
+            assert!(answer.contains("Address not allowed") && answer.contains(home), "{address}: {answer}");
         }
         // The pages of the station are where they were
         assert!(ask(&mut cell, "http://10.0.0.1:9200/").contains("Verein"));
+        assert!(ask(&mut cell, "http://10.0.0.1/").contains("Verein"));
         assert!(ask(&mut cell, "/").contains("Verein"));
         assert!(ask(&mut cell, "status.xhtml").contains("Verein"));
         assert!(ask(&mut cell, "http://10.0.0.1:9200/status.xhtml").contains("Welcome to TETRA Voxcas"));
+        assert!(ask(&mut cell, "http://10.0.0.1/status.wml?s=1").contains("Health"));
         assert_eq!(cell.radios[0].browser.failures, 0);
+        // The browser keeps none of them, not the pages of the station either
+        assert!(cell.radios[0].browser.kept.iter().all(|kept| !kept), "{:?}", cell.radios[0].browser.kept);
     });
 }
 
@@ -855,13 +862,14 @@ fn link_to_another_web_site_needs_the_switch_and_stays_out_of_the_network() {
         switch(&mut cell, true);
         let page = ask(&mut cell, "http://10.0.0.1:9200/");
         let end = page.find("\">Funkseite</a>").unwrap_or_else(|| panic!("no link: {page}"));
-        let link = format!("http://10.0.0.1:9200{}", page[..end].rsplit('"').next().unwrap());
+        let link = page[..end].rsplit('"').next().unwrap().to_string();
+        assert_eq!(link, "http://192.0.2.7/seite");
         let answer = ask(&mut cell, &link);
-        assert!(answer.contains("Address not allowed") && answer.contains("<a href=\"/\">Home</a>"), "{answer}");
-        // Switched off again, the path of the link leads to the start page
+        assert!(answer.contains("Address not allowed") && answer.contains("<a href=\"http://10.0.0.1/\">Home</a>"), "{answer}");
+        // Switched off again, the station says so
         switch(&mut cell, false);
         let page = ask(&mut cell, &link);
-        assert!(page.contains("Treffer") && !page.contains(">Funkseite</a>"), "{page}");
+        assert!(page.contains("Web addresses are switched off"), "{page}");
         assert_eq!(cell.radios[0].browser.failures, 0);
     });
 }
@@ -876,8 +884,8 @@ fn radio_opens_a_web_page_of_the_operator() {
         cell.radios[0].browser.open(1);
         cell.run_until(10, Cell::all_pages_arrived);
         assert!(String::from_utf8_lossy(&cell.radios[0].browser.pages[2]).contains("Welcome to TETRA Voxcas"));
-        // The web pages are marked as not to be kept
-        assert_eq!(cell.radios[0].browser.kept, [false, false, true]);
+        // The radio keeps none of them: which page an address shows depends on the settings
+        assert_eq!(cell.radios[0].browser.kept, [false, false, false]);
     });
 }
 

@@ -118,7 +118,8 @@ impl BsFragger {
         let num_fill_bits = fillbits::addition::compute_required(hdr_len_bits + sdu_len_bits, slot_cap_bits);
 
         let total_len_bits = hdr_len_bits + sdu_len_bits + num_fill_bits;
-        let total_len_bytes = total_len_bits / 8;
+        // The end of a block of 268 or 124 bits cuts off the last octet, which counts all the same
+        let total_len_bytes = total_len_bits.div_ceil(8);
 
         // Check if we can fit all in a single MAC-RESOURCE
         if total_len_bits <= slot_cap_bits {
@@ -548,6 +549,23 @@ mod tests {
 
         assert!(done, "Should be done in single chunk");
         tracing::info!("MAC block: {}", mac_block.dump_bin());
+    }
+
+    /// A PDU that ends with the block, and not with an octet, must not lose its last bits
+    #[test]
+    fn length_counts_the_octet_that_the_end_of_the_block_cuts_off() {
+        debug::setup_logging_verbose();
+        let hdr_len = get_default_resource().compute_header_len();
+        for spare in 0..4 {
+            let sdu = "01".repeat(SCH_F_CAP)[..SCH_F_CAP - hdr_len - spare].to_string();
+            let mut block = BitBuffer::new(SCH_F_CAP);
+            let mut fragger = BsFragger::new(get_default_resource(), BitBuffer::from_bitstr(&sdu), None);
+            assert!(fragger.get_next_chunk(&mut block));
+            block.seek(0);
+            let header = MacResource::from_bitbuf(&mut block).unwrap();
+            assert_eq!(header.length_ind, 34, "{spare} bits to spare");
+            assert_eq!(header.fill_bits, spare > 0);
+        }
     }
 
     #[test]
