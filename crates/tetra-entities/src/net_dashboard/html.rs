@@ -20383,6 +20383,7 @@ async function saveLoopback(){
     await loadConfig();await loadVisualConfig();
   }catch(e){if(msg)msg.textContent=t('conn_error');}
 }
+let pdData=null,pdTimer=null;
 async function loadPacketData(){
   clearTimeout(pdTimer);
   const page=document.getElementById('page-packetdata');
@@ -28587,6 +28588,18 @@ mod tests {
         let vsave = H.split("async function saveVisualConfig(){").nth(1).unwrap().split("\nasync function ").next().unwrap();
         assert!(vsave.contains("if(ok){await loadVisualConfig();loadConfig();}") && vsave.contains("r.status===409"));
         assert_feature_labels(&["cfg_not_loaded", "cfg_changed_elsewhere", "cfg_changed_redo", "cfg_changed_reload_raw"]);
+    }
+
+    /// Saving the page on the radio refreshes the packet-data view. That refresh
+    /// clears and restarts `pdTimer`, and reads the last status from `pdData`.
+    #[test]
+    fn packet_data_page_declares_its_refresh_state() {
+        assert!(H.contains("let pdData=null,pdTimer=null;"));
+        let load = H.split("async function loadPacketData(){").nth(1).unwrap().split("\nasync function ").next().unwrap();
+        assert!(load.contains("clearTimeout(pdTimer)") && load.contains("pdTimer=setTimeout(loadPacketData,3000)"));
+        assert!(load.contains("pdData=await r.json()"));
+        let save = H.split("async function pdSavePage(){").nth(1).unwrap().split("\n// The switch").next().unwrap();
+        assert!(save.contains("'/api/wap-page'") && save.contains("await loadPacketData()"));
     }
 
 }
