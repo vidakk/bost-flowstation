@@ -1,5 +1,5 @@
 use super::session::Sessions;
-use super::web_gateway::{self, Source, WebGateway};
+use super::web_gateway::{self, LoadError, Source, WebGateway};
 use super::wap_ip::Markup;
 use super::{ip, wap_ip, wap_status};
 use crate::{MessageQueue, TetraEntityTrait, packet_data};
@@ -444,12 +444,17 @@ impl Sndcp {
             None => {}
         }
         let session_markup = self.wsp_sessions.get(&addr.ssi).and_then(|session| session.markup);
-        if let Some(mut request) = web_request(&endpoint, &npdu, ind, nsapi)
-            && let Some(source) = self.page_source(addr.ssi, &mut request)
-        {
+        if let Some(mut request) = web_request(&endpoint, &npdu, ind, nsapi) {
             request.markup = request.markup.or(session_markup);
-            self.handle_web_request(queue, source, request);
-            return;
+            match self.page_source(addr.ssi, &mut request) {
+                Ok(Some(source)) => return self.handle_web_request(queue, source, request),
+                Ok(None) => {}
+                Err(e) => {
+                    tracing::info!("SNDCP: {} asks for {:?}: {e}", addr.ssi, request.uri);
+                    let page = self.web.refusal(&e, endpoint.address.into(), request.markup);
+                    return self.send_web_page(queue, &request, &page);
+                }
+            }
         }
         let mut session_markup = session_markup;
         // What the Connect-Reply names as the largest SDU that the station sends
@@ -492,25 +497,30 @@ impl Sndcp {
     }
 
     /// Where the page that the radio `issi` asks for comes from. `None` for the status page of the
-    /// station. An address that was typed in on the radio becomes the first page of its own source.
-    fn page_source(&self, issi: u32, request: &mut WebRequest) -> Option<Source> {
+    /// station. An address that was typed in on the radio becomes the first page of its own source. One
+    /// that is not taken on is refused: the browser would take a page of the station for that web site,
+    /// and look for its links there.
+    fn page_source(&self, issi: u32, request: &mut WebRequest) -> Result<Option<Source>, LoadError> {
         let is_open = self.config.effective_wap_page().open;
-        self.source_of(issi, request).map(|source| source.open_web(is_open))
+        let gateway = Ipv4Addr::from(self.wap_endpoint().address);
+        if web_gateway::is_elsewhere(&request.uri, gateway) {
+            if !is_open {
+                return Err(LoadError::SwitchedOff);
+            }
+            let url = web_gateway::typed_address(&request.uri, gateway).ok_or(LoadError::Private)?;
+            tracing::info!("SNDCP: {issi} asks for the web address {url}");
+            request.uri = "/".to_string();
+            return Ok(Some(Source::typed(url, gateway)));
+        }
+        if is_open && let Some(start) = self.web.typed_start(&request.uri) {
+            return Ok(Some(Source::typed(start, gateway)));
+        }
+        Ok(self.source_of(issi, request).map(|source| source.open_web(is_open.then_some(gateway))))
     }
 
-    fn source_of(&self, issi: u32, request: &mut WebRequest) -> Option<Source> {
+    /// The page that is set for the station, or one that it links to
+    fn source_of(&self, issi: u32, request: &WebRequest) -> Option<Source> {
         let page = self.config.effective_wap_page();
-        if page.open {
-            let gateway = self.config.config().cell.wap_ip.map_or(Ipv4Addr::UNSPECIFIED, |wap| Ipv4Addr::from(wap.address));
-            if let Some(url) = web_gateway::typed_address(&request.uri, gateway) {
-                tracing::info!("SNDCP: {issi} asks for the web address {url}");
-                request.uri = "/".to_string();
-                return Some(Source::typed(url));
-            }
-            if let Some(start) = self.web.typed_start(&request.uri) {
-                return Some(Source::typed(start));
-            }
-        }
         if web_gateway::is_status_page(&request.uri) {
             return None;
         }
@@ -983,8 +993,8 @@ fn build_wap_response(
             wap_ip::wtp_result(tid, &wap_ip::wsp_connect_reply(client_sdu, server_sdu, client_sdu_max))
         }
         wap_ip::WapRequest::WtpWspGet { tid, path, markup, .. } => {
-            let (content_type, body) = wap_status::serve_wsp_path(&path, snapshot, WAP_WSP_STATUS_MAX_BYTES, markup_of(markup));
-            wap_ip::wtp_result(tid, &wap_ip::wsp_reply(content_type, &body))
+            let (content_type, body) = wap_status::serve_wsp_path(&path, snapshot, WAP_WSP_STATUS_MAX_BYTES - wap_ip::WSP_LIVE_OCTETS, markup_of(markup));
+            wap_ip::wtp_result(tid, &wap_ip::wsp_live_reply(content_type, &body))
         }
         wap_ip::WapRequest::WtpWspResume { tid, .. } => wap_ip::wtp_result(tid, &wap_ip::wsp_resume_ok()),
         wap_ip::WapRequest::TextGet { .. } => {

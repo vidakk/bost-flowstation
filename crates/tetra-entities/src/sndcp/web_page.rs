@@ -1142,7 +1142,12 @@ impl Document {
         let mut at = 0;
         while at < self.pieces.len() {
             if let Some(&(first, last, form)) = starts.iter().find(|span| span.0 == at) {
-                let markup = path_of(&self.forms[form].action, false).map(|path| {
+                let mut action = self.forms[form].action.clone();
+                if !self.forms[form].is_post {
+                    // The fields take its place
+                    action.set_query(None);
+                }
+                let markup = path_of(&action, false).map(|path| {
                     let content: String = (first..=last).map(|at| self.inline(at, form, is_wml, &path, &mut path_of, &escape, &quoted)).collect();
                     if is_wml {
                         return content;

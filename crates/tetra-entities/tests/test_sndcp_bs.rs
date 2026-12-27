@@ -381,29 +381,30 @@ fn browser_of_wap_1_gets_the_status_page_as_wml() {
     let connect = [&[0x01, 0x10, 0x0a, 0x02][..], &WSP_CONNECT[4..], &[0x80, 0x94]].concat();
     wap_answer(&mut test, uplink_wsp(ms_address(), 0x1c8b, 2, &connect)).expect("a ConnectReply");
     let reply = wap_answer(&mut test, uplink_wsp(ms_address(), 0x1c8c, 2, &[0x40, 1, b'/'])).unwrap();
-    // Reply, status 200, one octet of headers: the content type application/vnd.wap.wmlc
-    assert_eq!(reply[..7], result(0x1c8c, &[0x04, 0x20, 0x01, 0x94]));
+    // Reply, status 200, three octets of headers: the content type application/vnd.wap.wmlc, and
+    // Cache-Control: no-cache
+    assert_eq!(reply[..9], result(0x1c8c, &[0x04, 0x20, 0x03, 0x94, 0x88, 0x80]));
     // WBXML 1.1, WML 1.1, UTF-8, no string table; wml, card and p with content; an inline string
-    assert_eq!(reply[7..15], [0x01, 0x04, 0x6A, 0x00, 0x7F, 0x67, 0x60, 0x03], "{:02x?}", &reply[7..]);
-    assert!(String::from_utf8_lossy(&reply[15..]).starts_with("Welcome to "), "{:02x?}", &reply[7..]);
+    assert_eq!(reply[9..17], [0x01, 0x04, 0x6A, 0x00, 0x7F, 0x67, 0x60, 0x03], "{:02x?}", &reply[9..]);
+    assert!(String::from_utf8_lossy(&reply[17..]).starts_with("Welcome to "), "{:02x?}", &reply[9..]);
     assert!(reply.ends_with(&[0x01, 0x01, 0x01, 0x01]), "the link, p, card and wml end");
     // The sectors too, under whatever path
     let reply = wap_answer(&mut test, uplink_wsp(ms_address(), 0x1c8d, 2, &wsp_get())).unwrap();
-    assert_eq!(reply[..11], result(0x1c8d, &[0x04, 0x20, 0x01, 0x94, 0x01, 0x04, 0x6A, 0x00]));
+    assert_eq!(reply[..13], result(0x1c8d, &[0x04, 0x20, 0x03, 0x94, 0x88, 0x80, 0x01, 0x04, 0x6A, 0x00]));
 
     // A request that names WML as text gets that, with its prologue (WAP-191-WML clause 11.1)
     let get = [&[0x40, 1, b'/'][..], &[0x80, 0x88]].concat();
     let reply = wap_answer(&mut test, uplink_wsp(ms_address(), 0x1c8e, 2, &get)).unwrap();
-    assert_eq!(reply[..7], result(0x1c8e, &[0x04, 0x20, 0x01, 0x88]));
-    let deck = String::from_utf8(reply[7..].to_vec()).unwrap();
+    assert_eq!(reply[..9], result(0x1c8e, &[0x04, 0x20, 0x03, 0x88, 0x88, 0x80]));
+    let deck = String::from_utf8(reply[9..].to_vec()).unwrap();
     assert!(deck.starts_with("<?xml version=\"1.0\"?><!DOCTYPE wml PUBLIC") && deck.ends_with("</p></card></wml>"), "{deck}");
 
     // Another radio, whose browser names no markup: XHTML
     let other = TetraAddress { ssi: 2065023, ..ms_address() };
     wap_answer(&mut test, uplink_wsp(other, 0x1c8b, 2, &WSP_CONNECT)).expect("a ConnectReply");
     let reply = wap_answer(&mut test, uplink_wsp(other, 0x1c8c, 2, &[0x40, 1, b'/'])).unwrap();
-    assert_eq!(reply[..7], result(0x1c8c, &[0x04, 0x20, 0x01, 0xC5]));
-    assert!(reply[7..].starts_with(b"<html><body>Welcome to "));
+    assert_eq!(reply[..9], result(0x1c8c, &[0x04, 0x20, 0x03, 0xC5, 0x88, 0x80]));
+    assert!(reply[9..].starts_with(b"<html><body>Welcome to "));
 }
 
 /// The MS's LLC acknowledgement of a downlink BL-DATA, as the MAC delivers it to LLC. LLC sends one
